@@ -28,6 +28,7 @@ import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -41,6 +42,64 @@ class Engine1RosterIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
     private FinalizedTeamRepository finalizedTeamRepository;
+
+    @Test
+    void feasibilityReflectsCgpaAndManualEligibilityAfterEachChange() throws Exception {
+        User mentor = saveUser("pairs.mentor@college.edu", UserRole.MENTOR);
+        Project project = saveProject(mentor, ProjectStatus.PUBLISHED, null);
+        String projectPath = PROJECTS + "/" + project.getId();
+        String[] names = {"asha", "ben", "chen", "diya", "evan"};
+        double[] grades = {8.0, 8.0, 8.0, 7.0, 6.5};
+        String[] genders = {"female", "male", "male", "female", "male"};
+        User[] students = new User[names.length];
+        for (int i = 0; i < names.length; i++) {
+            students[i] = saveStudent(names[i] + "@college.edu", "02FE24BCS10" + i);
+            jdbcTemplate.update("UPDATE student_profiles SET cgpa=?, gender=? WHERE user_id=?",
+                    grades[i], genders[i], students[i].getId());
+        }
+        addRoster(project, students);
+        mockMvc.perform(put(projectPath + "/team-policy").header(HttpHeaders.AUTHORIZATION, bearer(mentor))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"minTeamSize":2,"maxTeamSize":2,"minimumCgpa":7.0,"genderDiversity":true}
+                                """))
+                .andExpect(status().isOk());
+        assertPairFeasibility(projectPath, mentor, 4, "FEASIBLE");
+
+        String eligibility = projectPath + "/roster/" + students[1].getId() + "/eligibility";
+        mockMvc.perform(put(eligibility).param("eligible", "false").header(HttpHeaders.AUTHORIZATION, bearer(mentor)))
+                .andExpect(status().isOk());
+        assertPairFeasibility(projectPath, mentor, 3, "INFEASIBLE");
+        mockMvc.perform(put(eligibility).param("eligible", "true").header(HttpHeaders.AUTHORIZATION, bearer(mentor)))
+                .andExpect(status().isOk());
+        assertPairFeasibility(projectPath, mentor, 4, "FEASIBLE");
+    }
+
+    private void assertPairFeasibility(String projectPath, User mentor, int count, String expectedStatus) throws Exception {
+        mockMvc.perform(post(projectPath + "/feasibility").header(HttpHeaders.AUTHORIZATION, bearer(mentor)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.eligibleStudents").value(count))
+                .andExpect(jsonPath("$.data.status").value(expectedStatus));
+    }
+
+    @Test
+    void interestsRequireAuthenticationAndReturnProfileSrnForUnrosteredStudents() throws Exception {
+        User mentor = saveUser("interests.mentor@college.edu", UserRole.MENTOR);
+        User student = saveStudent("interests.student@college.edu", "02FE24BCS451");
+        Project project = saveProject(mentor, ProjectStatus.PUBLISHED, null);
+        String path = PROJECTS + "/" + project.getId() + "/interests";
+        jdbcTemplate.update("INSERT INTO student_project_interests(student_id, project_id) VALUES (?, ?)",
+                student.getId(), project.getId());
+
+        mockMvc.perform(get(path)).andExpect(status().isUnauthorized());
+        mockMvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, bearer(mentor)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].srn").value("02FE24BCS451"));
+        addRoster(project, student);
+        mockMvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, bearer(mentor)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(0));
+    }
 
     @Test
     @DisplayName("A mentor adds verified students by SRN, collapsing case-insensitive duplicates")

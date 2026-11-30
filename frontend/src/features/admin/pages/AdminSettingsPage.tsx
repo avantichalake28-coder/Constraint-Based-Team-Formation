@@ -14,7 +14,7 @@ export function AdminSettingsPage() {
       <header className="student-page-header">
         <p className="student-page-header__eyebrow">CONFIGURATION</p>
         <h1>System settings</h1>
-        <p>Application metadata is read-only through the current backend API.</p>
+        <p>View the current application configuration.</p>
       </header>
       <section className="student-card">
         <div className="student-card__heading">
@@ -34,7 +34,6 @@ export function AdminSettingsPage() {
             ))}
           </dl>
         ) : <p className="student-empty">No settings metadata is available.</p>}
-        <p className="student-note">No metadata create/update or administrative configuration API is exposed, so values cannot be edited here.</p>
       </section>
     </>
   );

@@ -42,11 +42,15 @@ public final class FeasibilityChecker {
             ConstraintConfiguration configuration,
             List<RosterStudentSkills> roster,
             Map<Long, String> skillNames) {
+        return check(eligibleStudents,min,max,slack,configuration,roster,skillNames,null);
+    }
+    public static FeasibilityReport check(int eligibleStudents,int min,int max,int slack,
+            ConstraintConfiguration configuration,List<RosterStudentSkills> roster,Map<Long,String> skillNames,String version) {
         Objects.requireNonNull(configuration, "configuration is required");
         Objects.requireNonNull(roster, "roster is required");
         skillNames = skillNames == null ? Map.of() : Map.copyOf(skillNames);
 
-        TeamSizePlan plan = TeamSizePlanner.plan(eligibleStudents, min, max, slack);
+        TeamSizePlan plan = TeamSizePlanner.planFor(version,eligibleStudents, min, max, slack);
         List<FeasibilityFinding> findings = new ArrayList<>();
         List<MandatorySkillCoverage> mandatoryCoverage = new ArrayList<>();
 

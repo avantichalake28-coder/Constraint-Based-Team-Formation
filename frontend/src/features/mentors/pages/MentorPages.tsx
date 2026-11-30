@@ -15,6 +15,10 @@ import { Notification } from "../../../components/Notification";
 import { getApiErrorMessage } from "../../../utils/apiError";
 import { mentorService } from "../../../services/mentor/mentorService";
 
+import "./mentor-projects.css";
+import { ConstraintPanel } from "./ConstraintPanel";
+import { ReviewPanel } from "./ReviewPanel";
+
 type Feedback = { kind: "success" | "error"; message: string };
 
 function PageState({
@@ -120,76 +124,59 @@ export function MentorDashboardPage() {
 
   return (
     <>
-      <MentorPageHeader
-        eyebrow="FACULTY WORKSPACE"
-        title={`Welcome, ${profile.data?.name ?? "mentor"}`}
-        description="Track your projects, rostered students, and team-formation activity from the backend APIs available to mentors."
-      />
-
-      <section className="student-welcome-card">
-        <div>
-          <p className="student-welcome-card__eyebrow">MENTOR OVERVIEW</p>
-          <h2>Keep student team formation moving.</h2>
-          <p>Review project readiness, rostered students, and formation jobs using the backed service layer and role-based mentorship permissions.</p>
-        </div>
-        <Link className="student-button" to="/mentor/projects">
+      <header className="workspace-hero workspace-hero--mentor">
+        <h1>Welcome, {profile.data?.name ?? "mentor"}</h1>
+        <p>Manage project rosters and review team assignments.</p>
+        <Link className="overview-hero__action" to="/mentor/projects">
           Manage projects <ArrowRight aria-hidden="true" size={17} />
         </Link>
-      </section>
+      </header>
 
-      <div className="student-card-grid student-card-grid--dashboard">
+      <div className="student-card-grid mentor-metrics">
         <section className="student-card">
           <div className="student-card__heading">
             <div>
-              <p className="student-card__eyebrow">PROJECTS</p>
               <h2>Assigned projects</h2>
             </div>
             <Link className="student-card__link" to="/mentor/projects">Open</Link>
           </div>
           <PageState loading={projects.isPending} error={projects.isError ? getApiErrorMessage(projects.error) : undefined} onRetry={() => void projects.refetch()}>
             <p className="student-metric">{projectList.length}</p>
-            <p className="student-card__support">Projects currently owned by this mentor.</p>
           </PageState>
         </section>
 
         <section className="student-card">
           <div className="student-card__heading">
             <div>
-              <p className="student-card__eyebrow">STUDENTS</p>
               <h2>Rostered students</h2>
             </div>
             <Link className="student-card__link" to="/mentor/students">View</Link>
           </div>
-          <PageState loading={rosterSummary.isPending} error={rosterSummary.isError ? getApiErrorMessage(rosterSummary.error) : undefined} onRetry={() => { void projects.refetch(); void rosterSummary.refetch(); }}>
+          <PageState loading={rosterSummary.isLoading} error={rosterSummary.isError ? getApiErrorMessage(rosterSummary.error) : undefined} onRetry={() => { void projects.refetch(); void rosterSummary.refetch(); }}>
             <p className="student-metric">{totalStudents}</p>
-            <p className="student-card__support">Verified students currently on owned project rosters.</p>
           </PageState>
         </section>
 
         <section className="student-card">
           <div className="student-card__heading">
             <div>
-              <p className="student-card__eyebrow">FORMATION</p>
               <h2>Completed jobs</h2>
             </div>
             <Link className="student-card__link" to="/mentor/teams">Review</Link>
           </div>
-          <PageState loading={formationSummary.isPending} error={formationSummary.isError ? getApiErrorMessage(formationSummary.error) : undefined} onRetry={() => void formationSummary.refetch()}>
+          <PageState loading={formationSummary.isLoading} error={formationSummary.isError ? getApiErrorMessage(formationSummary.error) : undefined} onRetry={() => void formationSummary.refetch()}>
             <p className="student-metric">{completedJobs}</p>
-            <p className="student-card__support">Synchronous formation runs completed across mentor-owned projects.</p>
           </PageState>
         </section>
 
         <section className="student-card">
           <div className="student-card__heading">
             <div>
-              <p className="student-card__eyebrow">READINESS</p>
               <h2>Locked projects</h2>
             </div>
-            <span className="student-count">{lockedProjects}</span>
           </div>
           <PageState loading={projects.isPending} error={projects.isError ? getApiErrorMessage(projects.error) : undefined} onRetry={() => void projects.refetch()}>
-            <p className="student-card__support">Project preference locks created via the backend lock-preferences endpoint.</p>
+            <p className="student-metric">{lockedProjects}</p>
           </PageState>
         </section>
       </div>
@@ -204,7 +191,7 @@ export function MentorDashboardPage() {
             Refresh
           </button>
         </div>
-        <PageState loading={projects.isPending || formationSummary.isPending} error={projects.isError ? getApiErrorMessage(projects.error) : formationSummary.isError ? getApiErrorMessage(formationSummary.error) : undefined} onRetry={() => { void projects.refetch(); void formationSummary.refetch(); }}>
+        <PageState loading={projects.isPending || formationSummary.isLoading} error={projects.isError ? getApiErrorMessage(projects.error) : formationSummary.isError ? getApiErrorMessage(formationSummary.error) : undefined} onRetry={() => { void projects.refetch(); void formationSummary.refetch(); }}>
           {projectList.length === 0 ? (
             <p className="student-empty">No mentor-owned projects have been created yet.</p>
           ) : (
@@ -241,7 +228,7 @@ export function MentorProfilePage() {
       <MentorPageHeader
         eyebrow="PROFILE"
         title="Mentor profile"
-        description="The backend exposes the current authenticated mentor identity through /api/v1/auth/me. No mentor-specific profile update endpoint is available in the current codebase."
+        description="Your mentor account and contact details."
       />
       <section className="student-card student-form-card">
         <PageState loading={profile.isPending} error={profile.isError ? getApiErrorMessage(profile.error) : undefined} onRetry={() => void profile.refetch()}>
@@ -267,7 +254,7 @@ export function MentorProfilePage() {
                 <div className="student-progress">
                   <div style={{ width: `${completeness}%` }} />
                 </div>
-                <p className="student-card__support">{completeness}% of the available mentor profile fields are populated from the backend identity response.</p>
+                <p className="student-card__support">{completeness}% of your profile details are available.</p>
               </div>
             </div>
           )}
@@ -284,9 +271,9 @@ export function MentorProjectsPage() {
     title: "",
     problemStatement: "",
     courseCode: "",
-    minTeamSize: 2,
+    minTeamSize: 4,
     maxTeamSize: 4,
-    teamSizeSlack: 1,
+    teamSizeSlack: 0,
     preferenceDeadline: "",
   });
   const [selectedProjectId, setSelectedProjectId] = useState<number | null>(null);
@@ -310,6 +297,20 @@ export function MentorProjectsPage() {
     enabled: Boolean(selectedProject),
   });
 
+  const interests = useQuery({
+    queryKey: ["mentor", "interests", selectedProject?.id],
+    queryFn: () => mentorService.interestedStudents(selectedProject!.id),
+    enabled: Boolean(selectedProject),
+  });
+  const revision = useMutation({
+    mutationFn: mentorService.revisedDraft,
+    onSuccess: async project => {
+      await queryClient.invalidateQueries({ queryKey: ["mentor"] });
+      setSelectedProjectId(project.id);
+      setFeedback({kind: "success", message: "Opened the revision with its roster, rankings and constraints."});
+    },
+    onError: error => setFeedback({kind: "error", message: getApiErrorMessage(error)}),
+  });
   const createProject = useMutation({
     mutationFn: mentorService.createProject,
     onSuccess: async (project) => {
@@ -343,7 +344,9 @@ export function MentorProjectsPage() {
     onSuccess: async (_, variables) => {
       setFeedback({ kind: "success", message: `Roster update submitted for project ${variables.projectId}.` });
       setRosterText("");
+      await queryClient.invalidateQueries({ queryKey: ["mentor", "interests", variables.projectId] });
       await queryClient.invalidateQueries({ queryKey: ["mentor", "project-roster", variables.projectId] });
+      await queryClient.invalidateQueries({ queryKey: ["mentor", "project-feasibility", variables.projectId] });
     },
     onError: (error) => setFeedback({ kind: "error", message: getApiErrorMessage(error, "Unable to add students to the roster.") }),
   });
@@ -353,18 +356,13 @@ export function MentorProjectsPage() {
       <MentorPageHeader
         eyebrow="PROJECTS"
         title="Project monitoring"
-        description="Create projects, publish them, and manage rostered students using the backend project and roster APIs permitted to mentors."
+        description="Select a project to manage its roster and check team formation rules."
       />
       <FeedbackMessage feedback={feedback} />
 
-      <div className="student-card-grid student-card-grid--two">
-        <section className="student-card">
-          <div className="student-card__heading">
-            <div>
-              <p className="student-card__eyebrow">CREATE</p>
-              <h2>New project</h2>
-            </div>
-          </div>
+      <div className="mentor-project-picker">
+        <details className="student-card mentor-disclosure">
+          <summary>New project</summary>
           <form className="student-form" onSubmit={submitProject}>
             <div className="student-form__grid">
               <label className="student-field student-field--wide">Title
@@ -379,14 +377,11 @@ export function MentorProjectsPage() {
               <label className="student-field">Preference deadline
                 <input onChange={(event) => setForm((current) => ({ ...current, preferenceDeadline: event.target.value }))} type="datetime-local" value={form.preferenceDeadline} />
               </label>
-              <label className="student-field">Min team size
-                <input min={2} onChange={(event) => setForm((current) => ({ ...current, minTeamSize: Number(event.target.value) }))} type="number" value={form.minTeamSize} />
+              <label className="student-field">Minimum team size
+                <input type="number" min={2} max={20} required value={form.minTeamSize} onChange={e=>setForm({...form,minTeamSize:Number(e.target.value)})}/>
               </label>
-              <label className="student-field">Max team size
-                <input min={2} onChange={(event) => setForm((current) => ({ ...current, maxTeamSize: Number(event.target.value) }))} type="number" value={form.maxTeamSize} />
-              </label>
-              <label className="student-field">Team size slack
-                <input min={0} onChange={(event) => setForm((current) => ({ ...current, teamSizeSlack: Number(event.target.value) }))} type="number" value={form.teamSizeSlack} />
+              <label className="student-field">Maximum team size
+                <input type="number" min={form.minTeamSize} max={20} required value={form.maxTeamSize} onChange={e=>setForm({...form,maxTeamSize:Number(e.target.value)})}/>
               </label>
             </div>
             <button className="student-button" disabled={createProject.isPending} type="submit">
@@ -394,20 +389,17 @@ export function MentorProjectsPage() {
               Create project
             </button>
           </form>
-        </section>
+        </details>
 
         <section className="student-card">
           <div className="student-card__heading">
-            <div>
-              <p className="student-card__eyebrow">DISCOVERY</p>
-              <h2>Owned projects</h2>
-            </div>
+            <h2>Owned projects</h2>
           </div>
           <PageState loading={projects.isPending} error={projects.isError ? getApiErrorMessage(projects.error) : undefined} onRetry={() => void projects.refetch()}>
             {projects.data?.content.length ? (
               <div className="student-project-list">
                 {projects.data.content.map((project) => (
-                  <button className="student-project-row student-project-row--button" key={project.id} onClick={() => setSelectedProjectId(project.id)} type="button">
+                  <button className="student-project-row student-project-row--button" key={project.id} aria-pressed={project.id === selectedProject?.id} onClick={() => setSelectedProjectId(project.id)} type="button">
                     <div>
                       <h3>{project.title}</h3>
                       <p>{project.courseCode} · {formatStatus(project.status)}</p>
@@ -424,13 +416,17 @@ export function MentorProjectsPage() {
       </div>
 
       {selectedProject && (
-        <section className="student-card student-form-card">
+        <section className="student-card mentor-project-detail">
           <div className="student-card__heading">
             <div>
               <p className="student-card__eyebrow">DETAILS</p>
               <h2>{selectedProject.title}</h2>
             </div>
             <div className="student-inline-actions">
+              {["FORMED","APPROVED","COMPLETED"].includes(selectedProject.status) && (
+                <button className="student-button student-button--secondary" disabled={revision.isPending}
+                  onClick={() => revision.mutate(selectedProject.id)} type="button">Open revised project</button>
+              )}
               {selectedProject.status === "DRAFT" && (
                 <button className="student-button student-button--secondary" disabled={publish.isPending} onClick={() => publish.mutate(selectedProject.id)} type="button">
                   {publish.isPending ? <LoaderCircle className="spin" size={17} /> : <ShieldCheck size={17} />}
@@ -439,63 +435,19 @@ export function MentorProjectsPage() {
               )}
             </div>
           </div>
-          <div className="student-card-grid student-card-grid--two">
-            <div className="student-card"><p className="student-card__eyebrow">COURSE</p><h3>{selectedProject.courseCode}</h3></div>
-            <div className="student-card"><p className="student-card__eyebrow">TEAM SIZE</p><h3>{selectedProject.minTeamSize}-{selectedProject.maxTeamSize}</h3></div>
-            <div className="student-card"><p className="student-card__eyebrow">STATUS</p><h3>{formatStatus(selectedProject.status)}</h3></div>
-            <div className="student-card"><p className="student-card__eyebrow">PREFERENCE DEADLINE</p><h3>{selectedProject.preferenceDeadline ? new Date(selectedProject.preferenceDeadline).toLocaleString() : "Not set"}</h3></div>
-          </div>
-
+          <dl className="mentor-project-facts">
+            <div><dt>Course</dt><dd>{selectedProject.courseCode}</dd></div>
+            <div><dt>Team size</dt><dd>{selectedProject.minTeamSize}–{selectedProject.maxTeamSize}</dd></div>
+            <div><dt>Status</dt><dd>{formatStatus(selectedProject.status)}</dd></div>
+            <div><dt>Preference deadline</dt><dd>{selectedProject.preferenceDeadline ? new Date(selectedProject.preferenceDeadline).toLocaleString() : "Not set"}</dd></div>
+          </dl>
           <p className="student-note">{selectedProject.problemStatement}</p>
+          {["DRAFT","PUBLISHED","PREFERENCES_LOCKED"].includes(selectedProject.status) &&
+            <ConstraintPanel key={selectedProject.id} id={selectedProject.id} roster={roster.data?.content ?? []}
+              locked={selectedProject.preferencesLocked} canLock={selectedProject.status==="PUBLISHED" && !selectedProject.preferencesLocked}/>}
 
           <div className="student-card__heading">
             <div>
-              <p className="student-card__eyebrow">ROSTER</p>
-              <h2>Students on project</h2>
-            </div>
-          </div>
-          <PageState loading={roster.isPending} error={roster.isError ? getApiErrorMessage(roster.error) : undefined} onRetry={() => void roster.refetch()}>
-            <div className="student-inline-form">
-              <label className="student-field student-field--wide">Add students by SRN
-                <textarea onChange={(event) => setRosterText(event.target.value)} placeholder="One SRN per line or comma separated" rows={3} value={rosterText} />
-              </label>
-              <button className="student-button student-button--secondary" disabled={addRoster.isPending} onClick={() => {
-                const srns = rosterText.split(/[\n,]+/).map((value) => value.trim()).filter(Boolean);
-                if (!srns.length) {
-                  setFeedback({ kind: "error", message: "Enter at least one SRN before adding students." });
-                  return;
-                }
-                addRoster.mutate({ projectId: selectedProject.id, srns });
-              }} type="button">
-                {addRoster.isPending ? <LoaderCircle className="spin" size={17} /> : <Plus size={17} />}
-                Add roster entries
-              </button>
-            </div>
-            {roster.data?.content.length ? (
-              <div className="student-project-list">
-                {roster.data.content.map((entry) => (
-                  <div className="student-project-row" key={entry.studentId}>
-                    <div>
-                      <h3>{entry.name}</h3>
-                      <p>{entry.srn} · {entry.email}</p>
-                    </div>
-                    <div className="student-inline-actions">
-                      <span className="student-status">{entry.eligibilityStatus}</span>
-                      <button aria-label={`Remove ${entry.name}`} className="student-icon-button student-icon-button--danger" onClick={() => mentorService.removeFromRoster(selectedProject.id, entry.studentId).then(() => queryClient.invalidateQueries({ queryKey: ["mentor", "project-roster", selectedProject.id] })).catch((error) => setFeedback({ kind: "error", message: getApiErrorMessage(error, "Unable to remove the student from the roster.") }))} type="button">
-                        <Trash2 size={15} />
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <p className="student-empty">No students have been added to this project roster yet.</p>
-            )}
-          </PageState>
-
-          <div className="student-card__heading">
-            <div>
-              <p className="student-card__eyebrow">FEASIBILITY</p>
               <h2>Constraint check</h2>
             </div>
           </div>
@@ -518,6 +470,59 @@ export function MentorProjectsPage() {
               <p className="student-empty">Check feasibility to review project readiness.</p>
             )}
           </PageState>
+
+          <details className="mentor-disclosure">
+            <summary>Manage roster and interested students</summary>
+            <PageState loading={roster.isPending} error={roster.isError ? getApiErrorMessage(roster.error) : undefined} onRetry={() => void roster.refetch()}>
+              <div className="student-inline-form">
+                <label className="student-field student-field--wide">Add students by SRN
+                  <textarea onChange={(event) => setRosterText(event.target.value)} placeholder="One SRN per line or comma separated" rows={3} value={rosterText} />
+                </label>
+                <button className="student-button student-button--secondary" disabled={addRoster.isPending} onClick={() => {
+                  const srns = rosterText.split(/[\n,]+/).map((value) => value.trim()).filter(Boolean);
+                  if (!srns.length) {
+                    setFeedback({ kind: "error", message: "Enter at least one SRN before adding students." });
+                    return;
+                  }
+                  addRoster.mutate({ projectId: selectedProject.id, srns });
+                }} type="button">
+                  {addRoster.isPending ? <LoaderCircle className="spin" size={17} /> : <Plus size={17} />}
+                  Add roster entries
+                </button>
+              </div>
+              {interests.error && <p role="alert">Couldn’t load interested students. {getApiErrorMessage(interests.error)}</p>}
+              {!!interests.data?.length && <section><h3>Interested students</h3>
+                {interests.data.map(person => <div className="student-project-row" key={person.id}>
+                  <span>{person.name} · {person.srn ?? "SRN pending"}</span>
+                  <button type="button" className="student-button student-button--secondary"
+                    disabled={addRoster.isPending || selectedProject.preferencesLocked || !person.srn}
+                    onClick={() => person.srn && addRoster.mutate({projectId: selectedProject.id, srns:[person.srn]})}>
+                    Add to roster</button>
+                </div>)}</section>}
+              {roster.data?.content.length ? (
+                <div className="student-project-list">
+                  {roster.data.content.map((entry) => (
+                    <div className="student-project-row" key={entry.studentId}>
+                      <div>
+                        <h3>{entry.name}</h3>
+                        <p>{entry.srn} · {entry.email}</p>
+                      </div>
+                      <div className="student-inline-actions">
+                        <span className="student-status">{entry.eligibilityStatus}</span>
+                        <button aria-label={`Remove ${entry.name}`} className="student-icon-button student-icon-button--danger" onClick={() => mentorService.removeFromRoster(selectedProject.id, entry.studentId).then(() => queryClient.invalidateQueries({ queryKey: ["mentor"] })).catch((error) => setFeedback({ kind: "error", message: getApiErrorMessage(error, "Unable to remove the student from the roster.") }))} type="button">
+                          <Trash2 size={15} />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="student-empty">No students have been added to this project roster yet.</p>
+              )}
+            </PageState>
+
+          </details>
+
         </section>
       )}
     </>
@@ -553,7 +558,7 @@ export function MentorStudentsPage() {
       <MentorPageHeader
         eyebrow="STUDENT MONITORING"
         title="Assigned students"
-        description="Review rostered students across your projects, their SRNs, and their placement status in the mentor-owned project list."
+        description="Find students by name or SRN and check their project rosters."
       />
       <section className="student-card">
         <div className="student-card__heading">
@@ -637,7 +642,7 @@ export function MentorTeamsPage() {
       await Promise.all([
         projects.refetch(),
         jobs.refetch(),
-        latestJob.refetch(),
+
       ]);
     },
     onError: (error) => setFeedback({ kind: "error", message: getApiErrorMessage(error, "Unable to start formation.") }),
@@ -648,7 +653,7 @@ export function MentorTeamsPage() {
       <MentorPageHeader
         eyebrow="TEAM MANAGEMENT"
         title="Team formation results"
-        description="Review mentor-owned formation jobs, candidate teams, and result details returned by the backend formation engine."
+        description="Start a formation run and review the resulting teams."
       />
       <FeedbackMessage feedback={feedback} />
 
@@ -670,7 +675,7 @@ export function MentorTeamsPage() {
                 </select>
               </label>
               {selectedProject && (
-                <button className="student-button student-button--secondary" disabled={startFormation.isPending} onClick={() => startFormation.mutate(selectedProject.id)} type="button">
+                <button className="student-button student-button--secondary" disabled={startFormation.isPending || !selectedProject.preferencesLocked || selectedProject.status==="APPROVED"} onClick={() => startFormation.mutate(selectedProject.id)} type="button">
                   {startFormation.isPending ? <LoaderCircle className="spin" size={17} /> : <Save size={17} />}
                   Start formation
                 </button>
@@ -690,7 +695,7 @@ export function MentorTeamsPage() {
               <h2>{selectedProject.title}</h2>
             </div>
           </div>
-          <PageState loading={jobs.isPending || latestJob.isPending} error={jobs.isError ? getApiErrorMessage(jobs.error) : latestJob.isError ? getApiErrorMessage(latestJob.error) : undefined} onRetry={() => { void jobs.refetch(); void latestJob.refetch(); }}>
+          <PageState loading={jobs.isPending || (latestJobId !== null && latestJob.isPending)} error={jobs.isError ? getApiErrorMessage(jobs.error) : latestJob.isError ? getApiErrorMessage(latestJob.error) : undefined} onRetry={() => { void jobs.refetch(); void latestJob.refetch(); }}>
             {latestJob.data ? (
               <>
                 <div className="student-card-grid student-card-grid--two">
@@ -700,21 +705,8 @@ export function MentorTeamsPage() {
                   <div className="student-card"><p className="student-card__eyebrow">PREFERENCE SCORE</p><h3>{latestJob.data.totalPreferenceScore}</h3></div>
                 </div>
 
-                {latestJob.data.teams.length ? (
-                  <div className="student-project-list">
-                    {latestJob.data.teams.map((team) => (
-                      <article className="student-project-row" key={team.id}>
-                        <div>
-                          <h3>Team #{team.index}</h3>
-                          <p>{team.members.map((member) => member.fullName).join(", ") || "No members"}</p>
-                        </div>
-                        <span className="student-status">Score {team.score}</span>
-                      </article>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="student-empty">No candidate teams are available from the latest formation job.</p>
-                )}
+                {latestJob.data.jobStatus==="COMPLETED" && <ReviewPanel key={latestJob.data.id} projectId={selectedProject.id} jobId={latestJob.data.id}/>}
+                {latestJob.data.errorMessage && <p role="alert">{latestJob.data.errorMessage}</p>}
               </>
             ) : (
               <p className="student-empty">No formation jobs exist yet for this project. Start a formation job to generate results.</p>
@@ -744,7 +736,7 @@ export function MentorNotificationsPage() {
       <MentorPageHeader
         eyebrow="COMMUNICATION"
         title="Notifications and activity"
-        description="The backend currently exposes no dedicated mentor notification endpoint. This view uses real project and job data as the only supported activity feed available to mentors."
+        description="Recent activity from your projects and formation runs."
       />
       <section className="student-card">
         <PageState loading={projects.isPending} error={projects.isError ? getApiErrorMessage(projects.error) : undefined} onRetry={() => void projects.refetch()}>
@@ -777,7 +769,7 @@ export function MentorSettingsPage() {
       <MentorPageHeader
         eyebrow="SETTINGS"
         title="Mentor settings"
-        description="The current backend exposes account identity only through the authenticated user endpoint. No separate mentor settings API is available."
+        description="View your account details and sign-in information."
       />
       <section className="student-card student-form-card">
         <PageState loading={profile.isPending} error={profile.isError ? getApiErrorMessage(profile.error) : undefined} onRetry={() => void profile.refetch()}>
@@ -787,7 +779,6 @@ export function MentorSettingsPage() {
                 <div className="student-card"><p className="student-card__eyebrow">NAME</p><h3>{profile.data.name}</h3></div>
                 <div className="student-card"><p className="student-card__eyebrow">EMAIL</p><h3>{profile.data.email}</h3></div>
                 <div className="student-card"><p className="student-card__eyebrow">ROLE</p><h3>{profile.data.role}</h3></div>
-                <div className="student-card"><p className="student-card__eyebrow">SESSION</p><h3>JWT-backed</h3></div>
               </div>
               <Link className="student-button" to="/mentor/projects">
                 Review projects <ArrowRight size={17} />

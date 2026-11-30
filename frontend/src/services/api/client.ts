@@ -19,7 +19,7 @@ apiClient.interceptors.response.use(
   (error) => {
     if (axios.isAxiosError(error) && error.response?.status === 401) {
       const activeToken = getAccessToken();
-      if (activeToken) {
+      if (activeToken && error.config?.headers.Authorization === `Bearer ${activeToken}`) {
         clearAccessToken();
         useAuthStore.getState().signOut();
       }

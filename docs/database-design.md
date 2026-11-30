@@ -9,6 +9,8 @@
 | V3 | Task 2.2b corrections: SRN moved to profiles, team-size range, preference constraints, candidate/finalized team split, formation-job seed/version, source/provenance columns. |
 | V4 | Task 2.4: make `candidate_teams.formation_job_id` NOT NULL with `ON DELETE CASCADE`, add `email_verification_tokens` (hash-only, expires/used), update `app_metadata.schema_version` to 4.0.0. |
 | V5 | Task 2.6: add `project_constraint_versions` for constraint version actors/timestamps and update `app_metadata.schema_version` to 5.0.0. |
+| V6 | Engine 3 hardening: project versioning, formation failure/completion metrics, immutable formation-input snapshots, and nullable finalized-team provenance. |
+| V7 | Student profile details: add nullable `year` (1–4 CHECK) and `cgpa` (0.00–10.00 CHECK), backfill `year` from `semester`, and update `app_metadata.schema_version` to 7.0.0. |
 
 V1–V4 are immutable. All schema corrections live in a later versioned migration. Task 2.5 Part A and Engine 1 use the existing tables as designed. V5 adds only the constraint-version companion table; it does not alter or rewrite existing domain rows. Engine 3 (V2.9) adds no migration: formation jobs, candidate teams and candidate members already have the required columns, foreign keys and uniqueness rules.
 
@@ -67,7 +69,9 @@ erDiagram
         bigint user_id FK_UK "unique, references users"
         varchar srn UK "NOT NULL, case-sensitive CHECK"
         varchar department
-        int semester
+        int semester "legacy academic term"
+        int year "1-4, CHECK"
+        decimal cgpa "4,2; 0.00-10.00 CHECK"
         varchar interests
         timestamp created_at
         timestamp updated_at

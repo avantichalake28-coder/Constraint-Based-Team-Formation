@@ -6,6 +6,7 @@ import com.teamformation.backend.exception.BusinessException;
 import com.teamformation.backend.repository.EmailVerificationTokenRepository;
 import com.teamformation.backend.repository.UserRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
@@ -29,23 +30,25 @@ public class EmailVerificationService {
         this.userRepository = userRepository;
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void verify(String rawToken) {
         if (rawToken == null || rawToken.isBlank()) {
             throw new BusinessException(INVALID_TOKEN_MESSAGE);
         }
 
         String tokenHash = TokenHasher.sha256Hex(rawToken);
+        // Serialize consumption and resend on the same account before checking token state.
+        User user = userRepository.lockVerificationOwner(tokenHash)
+                .orElseThrow(() -> new BusinessException(INVALID_TOKEN_MESSAGE));
         EmailVerificationToken token = tokenRepository.findByTokenHash(tokenHash)
                 .orElseThrow(() -> new BusinessException(INVALID_TOKEN_MESSAGE));
 
         Instant now = Instant.now();
-        if (token.isUsed() || token.isExpired(now)) {
+        if (user.isActive() || token.isUsed() || token.isExpired(now)) {
             throw new BusinessException(INVALID_TOKEN_MESSAGE);
         }
 
         token.markUsed(now);
-        User user = token.getUser();
         user.setActive(true);
         user.setUpdatedAt(now);
         userRepository.save(user);

@@ -69,8 +69,10 @@ export interface MandatorySkillCoverage {
   skillId: number;
   skillName: string;
   minimumProficiency: number;
-  satisfiedCount: number;
-  availableCount: number;
+  qualifiedStudents: number;
+  teamsNeeded: number;
+  shortage: boolean;
+  message: string;
 }
 
 export interface FeasibilityFinding {
@@ -87,7 +89,10 @@ export interface FeasibilityReport {
   slack: number;
   status: string;
   planner: {
-    teamSize: number;
+    teamSizes: number[];
+    teamCount: number;
+    feasible: boolean;
+    slackUsed: boolean;
     explanation: string;
   } | null;
   mandatorySkills: MandatorySkillCoverage[];
@@ -113,16 +118,15 @@ export interface FormationJobSummary {
 
 export interface CandidateTeamMember {
   studentId: number;
-  fullName: string;
-  srn: string | null;
-  skills: string[];
+  studentName: string;
+  source: string;
 }
 
 export interface CandidateTeam {
   id: number;
-  index: number;
-  teamSize: number;
-  score: number;
+  teamName: string;
+  memberCount: number;
+  compatibilityScore: number;
   members: CandidateTeamMember[];
 }
 
@@ -160,6 +164,17 @@ export const mentorService = {
     return requireData(response.data);
   },
 
+  async revisedDraft(projectId: number): Promise<MentorProject> {
+    const response = await apiClient.post<ApiResponse<MentorProject>>(`/api/v1/projects/${projectId}/revision`);
+    return requireData(response.data);
+  },
+
+  async interestedStudents(projectId: number) {
+    type InterestedStudent = { id: number; name: string; srn: string | null };
+    const response = await apiClient.get<ApiResponse<InterestedStudent[]>>(`/api/v1/projects/${projectId}/interests`);
+    return requireData(response.data);
+  },
+
   async createProject(payload: ProjectPayload): Promise<MentorProject> {
     const response = await apiClient.post<ApiResponse<MentorProject>>("/api/v1/projects", payload);
     return requireData(response.data);
@@ -180,19 +195,22 @@ export const mentorService = {
     return requireData(response.data);
   },
 
-  async lockPreferences(projectId: number): Promise<{ projectId: number; locked: boolean; lockedAt: string | null; status: string }> {
-    const response = await apiClient.post<ApiResponse<{ projectId: number; locked: boolean; lockedAt: string | null; status: string }>>(
+  async lockPreferences(projectId: number): Promise<{ projectId: number; preferencesLocked: boolean; preferencesLockedAt: string | null; status: string }> {
+    const response = await apiClient.post<ApiResponse<{ projectId: number; preferencesLocked: boolean; preferencesLockedAt: string | null; status: string }>>(
       `/api/v1/projects/${projectId}/lock-preferences`,
     );
     return requireData(response.data);
   },
 
   async getRoster(projectId: number): Promise<PageResponse<RosterEntry>> {
-    const response = await apiClient.get<ApiResponse<PageResponse<RosterEntry>>>(
-      `/api/v1/projects/${projectId}/roster`,
-      { params: { page: 0, size: 100 } },
-    );
-    return requireData(response.data);
+    const readPage = async (page:number) => requireData((await apiClient.get<ApiResponse<PageResponse<RosterEntry>>>(
+      `/api/v1/projects/${projectId}/roster`, { params: { page, size: 100 } },
+    )).data);
+    const first = await readPage(0);
+    if (first.totalPages <= 1) return first;
+    const content = [...first.content];
+    for (let page=1; page<first.totalPages; page++) content.push(...(await readPage(page)).content);
+    return {...first, content, size:content.length, totalPages:1, last:true};
   },
 
   async addToRoster(projectId: number, srns: string[]): Promise<RosterAddResponse> {

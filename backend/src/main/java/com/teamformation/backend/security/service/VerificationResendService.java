@@ -9,6 +9,7 @@ import com.teamformation.backend.repository.UserRepository;
 import com.teamformation.backend.security.dto.ResendVerificationRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
@@ -45,14 +46,14 @@ public class VerificationResendService {
         this.rateLimiter = rateLimiter;
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void resend(ResendVerificationRequest request) {
         String email = RegistrationService.normalizeEmail(request.email());
         if (!rateLimiter.tryAcquire(email)) {
             throw new BusinessException(THROTTLED_MESSAGE, HttpStatus.TOO_MANY_REQUESTS);
         }
 
-        User user = userRepository.findByEmailIgnoreCase(email).orElse(null);
+        User user = userRepository.lockForVerificationResend(email).orElse(null);
         if (user == null || user.getRole() != UserRole.STUDENT || user.isActive()) {
             return;
         }

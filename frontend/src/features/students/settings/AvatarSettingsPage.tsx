@@ -1,8 +1,6 @@
 import { ArrowLeft, Check } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useEffect } from "react";
-import { Notification } from "../../../components/Notification";
-import { ThemeControls } from "../../../components/ThemeControls";
 import { StudentAvatar } from "../avatar/StudentAvatar";
 import {
   registeredStudentAvatarCount,
@@ -24,30 +22,15 @@ export function AvatarSettingsPage() {
   );
 
   return (
-    <main className="welcome-page">
-      <header className="welcome-page__header settings-page__header">
-        <Link aria-label="Back to dashboard" className="back-link" to="/app">
+    <section aria-labelledby="avatar-settings-title">
+      <header className="student-page-header">
+        <Link className="back-link" to="/app/settings">
           <ArrowLeft aria-hidden="true" size={18} />
-          <span>Dashboard</span>
+          <span>Settings</span>
         </Link>
-        <div className="settings-page__actions">
-          <ThemeControls />
-          <p className="settings-page__count">
-            {registeredStudentAvatarCount} original characters
-          </p>
-        </div>
-      </header>
-
-      <section aria-labelledby="avatar-settings-title" className="settings-content">
-        <p className="eyebrow">PERSONALIZE YOUR PROFILE</p>
         <h1 id="avatar-settings-title">Choose your character</h1>
-        <p className="settings-intro">
-          Pick one of the original SkillMatch student characters to represent you.
-        </p>
-        <Notification kind="info">
-          Your choice is saved on this browser. Account-level avatar syncing is
-          not supported by the current student profile API.
-        </Notification>
+        <p><span>{registeredStudentAvatarCount} original characters</span>. Your selection is saved in this browser.</p>
+      </header>
 
         <div aria-label="Student characters" className="avatar-grid" role="group">
           {studentCharacterIds.map((characterId) => {
@@ -76,7 +59,6 @@ export function AvatarSettingsPage() {
             );
           })}
         </div>
-      </section>
-    </main>
+    </section>
   );
 }

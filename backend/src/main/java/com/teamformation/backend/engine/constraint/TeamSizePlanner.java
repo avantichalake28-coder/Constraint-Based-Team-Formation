@@ -76,6 +76,19 @@ public final class TeamSizePlanner {
                 reason, explanation, findAlternatives(population, min, max, slack));
     }
 
+    public static final String COHORT_VERSION = "4.0.0";
+
+    public static TeamSizePlan planFor(String version,int population,int min,int max,int slack) {
+        if (!COHORT_VERSION.equals(version)) return plan(population,min,max,slack);
+        validate(population,min,max,0);
+        if (population == 0) return plan(0,min,max,0);
+        int count = Math.ceilDiv(population,max);
+        if (population / count < min) return plan(population,min,max,0);
+        var sizes = repeated(population / count,count);
+        for (int team=0; team<population%count; team++) sizes.set(team,sizes.get(team)+1);
+        return TeamSizePlan.feasible(sizes,false);
+    }
+
     private static void validate(int population, int min, int max, int slack) {
         if (population < 0) {
             throw new IllegalArgumentException("population must be at least 0");

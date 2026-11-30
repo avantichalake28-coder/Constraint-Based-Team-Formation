@@ -69,7 +69,8 @@ public class FormationInputLoader {
             long seed,
             String algorithmVersion) {
         Long projectId = project.getId();
-        validateSupportedConstraints(projectId, configuration.version());
+        if (project.usesCohortRules()) configuration = ConstraintConfiguration.empty(configuration.version());
+        else validateSupportedConstraints(projectId, configuration.version());
 
         List<ProjectRoster> roster = new ArrayList<>(projectRosterRepository
                 .findByProjectIdAndEligibilityStatus(projectId, RosterEligibilityStatus.ELIGIBLE));
@@ -78,6 +79,10 @@ public class FormationInputLoader {
         List<Long> studentIds = roster.stream()
                 .map(entry -> entry.getStudent().getId())
                 .toList();
+        var profiles = studentProfileRepository.findByUserIdIn(studentIds).stream()
+                .collect(Collectors.toMap(profile -> profile.getUser().getId(), profile -> profile));
+        Set<Long> eligible = studentIds.stream().filter(id -> project.acceptsProfile(profiles.get(id))).collect(Collectors.toSet());
+        studentIds = studentIds.stream().filter(eligible::contains).toList();
         Map<Long, Map<Long, Integer>> proficiencyByStudentId =
                 loadProficiencies(studentIds);
 
@@ -85,22 +90,24 @@ public class FormationInputLoader {
         for (Long studentId : studentIds) {
             students.add(new FormationStudent(
                     studentId,
-                    proficiencyByStudentId.getOrDefault(studentId, Map.of())));
+                    proficiencyByStudentId.getOrDefault(studentId, Map.of()), project.isGenderDiversity()
+                            ? java.util.Optional.ofNullable(profiles.get(studentId)).map(StudentProfile::getGender).map(g -> g.toLowerCase(java.util.Locale.ROOT)).orElse("") : null));
         }
 
-        List<FormationPreference> preferences = loadPreferences(projectId);
-        Map<Long, String> skillNames = loadSkillNames(configuration);
+        List<FormationPreference> preferences = loadPreferences(projectId).stream()
+                .filter(pref -> eligible.contains(pref.studentId()) && eligible.contains(pref.preferredStudentId())).toList();
+        Map<Long, String> skillNames = loadSkillNames(configuration, students);
 
         return new FormationInput(
                 projectId,
-                TeamSizePlanner.plan(
+                TeamSizePlanner.planFor(algorithmVersion,
                         students.size(),
                         project.getMinTeamSize(),
                         project.getMaxTeamSize(),
-                        project.getTeamSizeSlack()),
+                        project.usesCohortRules() ? 0 : project.getTeamSizeSlack()),
                 project.getMinTeamSize(),
                 project.getMaxTeamSize(),
-                project.getTeamSizeSlack(),
+                project.usesCohortRules() ? 0 : project.getTeamSizeSlack(),
                 configuration.version(),
                 seed,
                 algorithmVersion,
@@ -177,10 +184,11 @@ public class FormationInputLoader {
         return List.copyOf(preferences);
     }
 
-    private Map<Long, String> loadSkillNames(ConstraintConfiguration configuration) {
+    private Map<Long, String> loadSkillNames(ConstraintConfiguration configuration, List<FormationStudent> students) {
         Set<Long> skillIds = configuration.mandatorySkills().stream()
                 .map(skill -> skill.skillId())
                 .collect(Collectors.toCollection(LinkedHashSet::new));
+        students.forEach(student -> skillIds.addAll(student.proficiencyBySkillId().keySet()));
         if (skillIds.isEmpty()) {
             return Map.of();
         }

@@ -1,0 +1,4 @@
+# Local backend runs can load the git-ignored environment file.
+spring:
+  config:
+    import: "optional:file:./.env[.properties]"

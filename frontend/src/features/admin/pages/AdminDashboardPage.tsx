@@ -14,6 +14,20 @@ function isEmptyOverview(data: AdminOverview): boolean {
   return !hasStudents && !hasMentors && !hasProjects && !hasJobs;
 }
 
+function MetricGroup({ title, counts }: { title: string; counts: Record<string, number> }) {
+  return (
+    <section className="admin-metric-group">
+      <h3>{title}</h3>
+      <dl>{Object.entries(counts).map(([status, count]) => (
+        <div key={status}>
+          <dt>{status.charAt(0).toUpperCase() + status.slice(1).replaceAll("_", " ").toLowerCase()}</dt>
+          <dd>{count}</dd>
+        </div>
+      ))}</dl>
+    </section>
+  );
+}
+
 export function AdminDashboardPage() {
   const name = useAuthStore((state) => state.user?.name ?? "Administrator");
   const overview = useQuery({
@@ -27,16 +41,14 @@ export function AdminDashboardPage() {
 
   return (
     <>
-      <header className="student-page-header">
-        <p className="student-page-header__eyebrow">ADMINISTRATOR WORKSPACE</p>
+      <header className="workspace-hero workspace-hero--admin">
         <h1>Welcome, {name}</h1>
-        <p>Real-time system overview and administration metrics across accounts, projects, and formation jobs.</p>
+        <p>Review accounts, projects and team formation across SkillMatch.</p>
       </header>
 
       <section className="student-card">
         <div className="student-card__heading">
           <div>
-            <p className="student-card__eyebrow">SYSTEM OVERVIEW</p>
             <h2>Platform counts & metrics</h2>
           </div>
           <button
@@ -69,78 +81,10 @@ export function AdminDashboardPage() {
         ) : isEmptyOverview(overview.data) ? (
           <p className="student-empty">No system activity recorded yet.</p>
         ) : (
-          <div className="student-card-grid student-card-grid--dashboard" style={{ marginTop: "1rem" }}>
-            <div className="student-preference-overview__item">
-              <strong>Accounts</strong>
-              <div style={{ display: "flex", gap: "1.5rem", marginTop: "0.5rem" }}>
-                <div>
-                  <span style={{ fontSize: "1.5rem", fontWeight: "bold", display: "block" }}>
-                    {overview.data.studentCount}
-                  </span>
-                  <span className="student-field__hint">Students</span>
-                </div>
-                <div>
-                  <span style={{ fontSize: "1.5rem", fontWeight: "bold", display: "block" }}>
-                    {overview.data.mentorCount}
-                  </span>
-                  <span className="student-field__hint">Mentors</span>
-                </div>
-              </div>
-            </div>
-
-            <div className="student-preference-overview__item">
-              <strong>Projects by Status</strong>
-              <div style={{ display: "flex", gap: "1rem", marginTop: "0.5rem" }}>
-                <div>
-                  <span style={{ fontSize: "1.2rem", fontWeight: "bold", display: "block" }}>
-                    {overview.data.projectsByStatus?.DRAFT ?? 0}
-                  </span>
-                  <span className="student-field__hint">Draft</span>
-                </div>
-                <div>
-                  <span style={{ fontSize: "1.2rem", fontWeight: "bold", display: "block" }}>
-                    {overview.data.projectsByStatus?.PUBLISHED ?? 0}
-                  </span>
-                  <span className="student-field__hint">Published</span>
-                </div>
-                <div>
-                  <span style={{ fontSize: "1.2rem", fontWeight: "bold", display: "block" }}>
-                    {overview.data.projectsByStatus?.COMPLETED ?? 0}
-                  </span>
-                  <span className="student-field__hint">Completed</span>
-                </div>
-              </div>
-            </div>
-
-            <div className="student-preference-overview__item" style={{ gridColumn: "1 / -1" }}>
-              <strong>Formation Jobs by Status</strong>
-              <div style={{ display: "flex", gap: "1.5rem", marginTop: "0.5rem" }}>
-                <div>
-                  <span style={{ fontSize: "1.2rem", fontWeight: "bold", display: "block" }}>
-                    {overview.data.formationJobsByStatus?.QUEUED ?? 0}
-                  </span>
-                  <span className="student-field__hint">Queued</span>
-                </div>
-                <div>
-                  <span style={{ fontSize: "1.2rem", fontWeight: "bold", display: "block" }}>
-                    {overview.data.formationJobsByStatus?.RUNNING ?? 0}
-                  </span>
-                  <span className="student-field__hint">Running</span>
-                </div>
-                <div>
-                  <span style={{ fontSize: "1.2rem", fontWeight: "bold", display: "block" }}>
-                    {overview.data.formationJobsByStatus?.COMPLETED ?? 0}
-                  </span>
-                  <span className="student-field__hint">Completed</span>
-                </div>
-                <div>
-                  <span style={{ fontSize: "1.2rem", fontWeight: "bold", display: "block" }}>
-                    {overview.data.formationJobsByStatus?.FAILED ?? 0}
-                  </span>
-                  <span className="student-field__hint">Failed</span>
-                </div>
-              </div>
-            </div>
+          <div className="admin-metric-groups">
+            <MetricGroup title="Accounts" counts={{ Students: overview.data.studentCount, Mentors: overview.data.mentorCount }} />
+            <MetricGroup title="Projects" counts={overview.data.projectsByStatus} />
+            <MetricGroup title="Formation runs" counts={overview.data.formationJobsByStatus} />
           </div>
         )}
       </section>
@@ -148,7 +92,6 @@ export function AdminDashboardPage() {
       <section className="student-card">
         <div className="student-card__heading">
           <div>
-            <p className="student-card__eyebrow">AVAILABLE ACTIONS</p>
             <h2>Administrative tools</h2>
           </div>
         </div>

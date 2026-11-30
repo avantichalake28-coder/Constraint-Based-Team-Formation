@@ -20,11 +20,15 @@ public interface StudentSkillRepository extends JpaRepository<StudentSkill, Long
 
     /**
      * Use case: show every skill of one student profile.
-     * The skill is fetched with the mapping to avoid one query per row.
-     * A list is used because one profile holds only a small, bounded set.
      */
     @EntityGraph(attributePaths = "skill")
     List<StudentSkill> findByStudentProfileId(Long profileId);
+
+    /**
+     * Use case: show every skill of one student by user id.
+     */
+    @EntityGraph(attributePaths = "skill")
+    List<StudentSkill> findByStudentId(Long studentId);
 
     /**
      * Use case: the feasibility checker loads the skills of every rostered
@@ -34,10 +38,16 @@ public interface StudentSkillRepository extends JpaRepository<StudentSkill, Long
     List<StudentSkill> findByStudentProfileIdIn(Collection<Long> profileIds);
 
     /**
-     * Use case: replace the whole skill set in one transaction. The delete is
-     * executed immediately so new rows cannot collide with old unique keys.
+     * Use case: replace the whole skill set by profile id.
      */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("delete from StudentSkill s where s.studentProfile.id = :profileId")
     int deleteByStudentProfileId(@Param("profileId") Long profileId);
+
+    /**
+     * Use case: replace the whole skill set by student id.
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("delete from StudentSkill s where s.student.id = :studentId")
+    int deleteByStudentId(@Param("studentId") Long studentId);
 }

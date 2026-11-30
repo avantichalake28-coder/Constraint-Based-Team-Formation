@@ -489,7 +489,17 @@ button:disabled {
   background: transparent;
   color: var(--color-ink);
   font-size: 0.76rem;
-  opacity: 0.68;
+  cursor: pointer;
+}
+
+.social-button:hover:enabled, .social-button:focus-visible {
+  border-color: var(--color-brand);
+  background: var(--color-brand-tint);
+}
+
+.social-button:disabled {
+  opacity: .68;
+  cursor: wait;
 }
 
 .google-mark {

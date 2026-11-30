@@ -58,6 +58,8 @@ public class FormationPlanValidator {
                 violations.add("team " + team.teamName() + " has planned size " + team.plannedSize()
                         + " but the planner produced " + plannedSizes.get(index));
             }
+            if (!input.students().isEmpty() && input.students().getFirst().diversityGroup() != null && !FormationStudent.diverse(team.memberIds(),studentById))
+                violations.add("Team " + team.teamName() + " needs at least two declared genders");
             if (team.actualSize() != team.plannedSize()) {
                 violations.add("team " + team.teamName() + " has " + team.actualSize()
                         + " members but its planned size is " + team.plannedSize());

@@ -14,15 +14,18 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
 
 /**
  * Shared skill catalogue. All authenticated users can read it; only mentors
  * and admins can add entries.
+ *
+ * <p>Provides GET /api/skills for the master skill list and GET /api/v1/skills for
+ * paginated access.</p>
  */
 @RestController
-@RequestMapping("/api/v1/skills")
 public class SkillController {
 
     private final SkillService skillService;
@@ -31,7 +34,16 @@ public class SkillController {
         this.skillService = skillService;
     }
 
-    @GetMapping
+    /**
+     * Master skills endpoint: fetches and returns all available skills (id, name, and category).
+     */
+    @GetMapping("/api/skills")
+    public ResponseEntity<ApiResponse<List<SkillResponse>>> getAllSkills() {
+        return ResponseEntity.ok(ApiResponse.success(
+                skillService.getAllSkills(), "Skills retrieved successfully"));
+    }
+
+    @GetMapping("/api/v1/skills")
     public ResponseEntity<ApiResponse<PageResponse<SkillResponse>>> listSkills(
             Authentication authentication,
             @PageableDefault(size = 20) Pageable pageable) {
@@ -39,7 +51,7 @@ public class SkillController {
                 skillService.listSkills(authentication, pageable), "Skills retrieved successfully"));
     }
 
-    @PostMapping
+    @PostMapping("/api/v1/skills")
     public ResponseEntity<ApiResponse<SkillResponse>> createSkill(
             Authentication authentication, @Valid @RequestBody CreateSkillRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(

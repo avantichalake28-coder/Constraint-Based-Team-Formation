@@ -7,11 +7,11 @@ Spring Boot 4.1.2 application on Java 21 with MySQL 8.0, Flyway and Testcontaine
 * Java 21
 * Docker (required for integration tests; a missing daemon fails the build)
 * MySQL 8.0 for local runs
-* Mailpit for local verification email (see below)
+* Access to the project Gmail sender for live verification email
 
 ## Configuration
 
-All deployment-specific values are supplied through environment variables. Copy `.env.example` and inject the values into your shell or IDE run configuration. The application does not read `.env` automatically.
+For local runs, start the backend from this directory with the default profile. It reads the git-ignored `.env` as a Java properties file (plain KEY=value, without shell quotes). Environment variables and IDE run settings can override these values. For deployments with a named profile, supply settings through the environment or secret manager.
 
 | Variable | Required | Default | Purpose |
 | --- | --- | --- | --- |
@@ -22,18 +22,26 @@ All deployment-specific values are supplied through environment variables. Copy 
 | `DB_PASSWORD` | yes | — | MySQL password. |
 | `ALLOWED_EMAIL_DOMAIN` | yes | — | The only domain accepted for student registration; set to `kletech.ac.in` for KLE Tech. Startup fails if blank. |
 | `JWT_SECRET` | yes | — | HMAC-SHA256 signing secret, at least 32 bytes. Startup fails if missing or too short. |
-| `MAIL_HOST` | no | `localhost` | SMTP host. |
-| `MAIL_PORT` | no | `1025` | SMTP port. |
-| `MAIL_FROM` | yes | — | Sender address used in verification mail. |
-| `MAIL_USERNAME` / `MAIL_PASSWORD` | no | empty | SMTP credentials when the server requires authentication. |
-| `MAIL_SMTP_AUTH` | no | `false` | Enable SMTP authentication. |
-| `MAIL_SMTP_STARTTLS` | no | `false` | Enable STARTTLS. |
+| `MAIL_HOST` | no | `smtp.gmail.com` | SMTP host. |
+| `MAIL_PORT` | no | `587` | SMTP port. |
+| `MAIL_FROM` | no | SMTP username | Sender address used in verification mail. |
+| `MAIL_USERNAME` | no | `teamformation.project@gmail.com` | Sender login. |
+| `MAIL_PASSWORD` | for Gmail | empty | Google App Password for this account. |
+| `MAIL_SMTP_AUTH` | no | `true` | Enable SMTP authentication. |
+| `MAIL_SMTP_STARTTLS` | no | `true` | Require STARTTLS. |
 | `APP_BASE_URL` | yes | — | Public base URL used to build verification links, e.g. `http://localhost:8081`. |
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` | no | empty | Bootstrap admin. Created only when no ADMIN exists and both are set. |
 
 Never commit real secrets. Passwords, password hashes and raw verification tokens are never logged or returned in API responses.
 
-## Mailpit for development
+## Gmail verification delivery
+
+1. Sign in to `teamformation.project@gmail.com`, enable 2-Step Verification and create a [Google App Password](https://myaccount.google.com/apppasswords).
+2. Set `MAIL_PASSWORD` in the local backend `.env` or deployment secrets. Enter the app password without the spaces Google uses for display. Remove old Mailpit overrides from your shell or IDE.
+3. Set `APP_BASE_URL` to the HTTPS backend origin reachable by students. The default localhost link works when opened on the backend machine.
+4. Restart the backend. Register with an inbox on the configured college domain, open the SkillMatch verification email, then sign in. An existing unverified student can use **Resend verification email** at login. Resend replaces earlier links. Tokens expire after 24 hours.
+
+## Optional Mailpit for development
 
 Verification emails are sent over SMTP. Pin the current Mailpit release and expose both the SMTP port and the web inbox:
 
@@ -47,7 +55,7 @@ docker run --name mailpit -d \
 * SMTP: `localhost:1025`
 * Web inbox: <http://localhost:8025>
 
-Set `MAIL_HOST=localhost`, `MAIL_PORT=1025` and `MAIL_FROM=no-reply@kletech.ac.in` (or your chosen sender). Verification links use `APP_BASE_URL`; open the link from the Mailpit inbox to activate the account.
+Set `MAIL_HOST=localhost`, `MAIL_PORT=1025` and `MAIL_SMTP_AUTH=false`, `MAIL_SMTP_STARTTLS=false`, `MAIL_FROM=no-reply@kletech.ac.in` (or your chosen sender). Verification links use `APP_BASE_URL`; open the link from the Mailpit inbox to activate the account.
 
 ## Database
 
@@ -60,6 +68,11 @@ Flyway owns the schema; Hibernate runs with `ddl-auto: validate`.
 | `V3__schema_corrections.sql` | Task 2.2b corrections. |
 | `V4__auth_and_formation_job_integrity.sql` | Task 2.4 auth table and `candidate_teams.formation_job_id NOT NULL`. |
 | `V5__constraint_version_audit.sql` | Task 2.6 Engine 2 companion table for constraint version actors/timestamps. |
+| `V6__engine3_hardening.sql` | Formation snapshots, execution metadata and publication provenance. |
+| `V7__student_profile_details.sql` | Additional profile attributes. |
+| `V8__student_skills_junction_alignment.sql` | Student skill ownership and proficiency labels. |
+| `V9__student_workspace.sql` | Student project interests and in-app notifications. |
+| `V10__project_revisions.sql` | Link a revised project to its source. |
 
 V1–V4 are immutable. Add new changes only in a new versioned migration. V5 adds only `project_constraint_versions`; existing tables and rows are not altered. It also advances `app_metadata.schema_version` to `5.0.0`.
 
@@ -201,3 +214,16 @@ All success responses use `{"success":true,"message":"...","data":...}`. Paged r
 * [`../docs/architecture.md`](../docs/architecture.md)
 * [`../docs/database-design.md`](../docs/database-design.md)
 * [`../docs/decision-log.md`](../docs/decision-log.md)
+
+## Google and GitHub sign-in
+
+Use a Google OAuth **Web application** client and a GitHub **OAuth App**. Each provider needs its own client ID and secret. Configure the exact callback URL in the corresponding provider console.
+
+| Provider | Local callback |
+| --- | --- |
+| Google | `http://localhost:5173/auth/callback/google` |
+| GitHub | `http://localhost:5173/auth/callback/github` |
+
+Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GITHUB_CLIENT_ID`, and `GITHUB_CLIENT_SECRET` in the backend environment or the local `backend/.env`. Set `OAUTH_FRONTEND_URL=http://localhost:5173` and restart the backend. Open the frontend at that same origin. For deployment, use the public HTTPS frontend origin in both the backend configuration and the provider callbacks. Google apps in external testing mode require the account to be listed as a test user. [Google setup](https://developers.google.com/identity/protocols/oauth2/web-server) · [GitHub setup](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/creating-an-oauth-app)
+
+To test registration, choose **Sign up with Google** or **Sign up with GitHub** using an account with a verified college email. A verified secondary college address on GitHub also works. Enter your name, SRN and backup password, accept the terms, and verify the SkillMatch email. Then select the same provider on the login page. For an existing password account, confirm the SkillMatch password once to connect the provider. Subsequent sign-ins use its stable account ID. Cancelling consent returns to the sign-in flow without creating an account.

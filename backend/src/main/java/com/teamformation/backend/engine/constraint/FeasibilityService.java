@@ -85,6 +85,7 @@ public class FeasibilityService {
                         profile -> profile.getUser().getId(),
                         Function.identity()));
 
+        studentIds = studentIds.stream().filter(id -> project.acceptsProfile(profilesByUserId.get(id))).toList();
         Map<Long, Long> userIdByProfileId = profilesByUserId.values().stream()
                 .collect(Collectors.toMap(StudentProfile::getId,
                         profile -> profile.getUser().getId()));
@@ -113,6 +114,7 @@ public class FeasibilityService {
         ConstraintConfiguration configuration =
                 constraintConfigurationService.loadCurrentConfiguration(projectId);
 
+        if (project.usesCohortRules()) configuration = ConstraintConfiguration.empty(configuration.version());
         Set<Long> mandatorySkillIds = configuration.mandatorySkills().stream()
                 .map(MandatorySkill::skillId)
                 .collect(Collectors.toCollection(LinkedHashSet::new));
@@ -122,14 +124,34 @@ public class FeasibilityService {
                         .collect(Collectors.toMap(Skill::getId, Skill::getName));
 
         FeasibilityReport report = FeasibilityChecker.check(
-                eligibleEntries.size(),
+                studentIds.size(),
                 project.getMinTeamSize(),
                 project.getMaxTeamSize(),
-                project.getTeamSizeSlack(),
+                project.usesCohortRules() ? 0 : project.getTeamSizeSlack(),
                 configuration,
                 rosterSkills,
-                skillNames);
+                skillNames,project.usesCohortRules() ? TeamSizePlanner.COHORT_VERSION : null);
 
+        int excludedByCgpa = eligibleEntries.size() - studentIds.size();
+        if (excludedByCgpa > 0) {
+            var findings = new ArrayList<>(report.findings());
+            findings.add(new FeasibilityFinding("MINIMUM_CGPA", FindingSeverity.INFO,
+                    excludedByCgpa + " roster member(s) excluded for missing or below-minimum CGPA.",
+                    Map.of("excluded",excludedByCgpa,"minimum",project.getMinimumCgpa())));
+            report = new FeasibilityReport(report.eligibleStudents(),report.planner(),report.mandatorySkills(),
+                    findings,report.overallStatus(),report.disclaimer());
+        }
+        if (project.isGenderDiversity() && report.planner().feasible()) {
+            int teams = report.planner().teamCount();
+            var genders = studentIds.stream().map(profilesByUserId::get).filter(java.util.Objects::nonNull).map(StudentProfile::getGender);
+            if (!com.teamformation.backend.engine.formation.FormationStudent.enoughGroups(genders, teams)) {
+                var findings = new ArrayList<>(report.findings());
+                findings.add(new FeasibilityFinding("GENDER_DIVERSITY", FindingSeverity.CRITICAL,
+                        "Too few eligible students of distinct declared genders to cover every team.", Map.of()));
+                report = new FeasibilityReport(studentIds.size(), report.planner(), report.mandatorySkills(), findings,
+                        FeasibilityStatus.INFEASIBLE, report.disclaimer());
+            }
+        }
         return toResponse(project, configuration, report);
     }
 
@@ -170,7 +192,7 @@ public class FeasibilityService {
                 configuration.version(),
                 project.getMinTeamSize(),
                 project.getMaxTeamSize(),
-                project.getTeamSizeSlack(),
+                project.usesCohortRules() ? 0 : project.getTeamSizeSlack(),
                 report.overallStatus().name(),
                 plannerResponse,
                 coverage,

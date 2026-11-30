@@ -1,5 +1,5 @@
 import { Check, Moon, Palette, Sun } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useThemeStore, type ThemeName } from "../stores/themeStore";
 
 const themes: { id: ThemeName; label: string }[] = [
@@ -9,15 +9,36 @@ const themes: { id: ThemeName; label: string }[] = [
 
 export function ThemeControls() {
   const [isThemeMenuOpen, setIsThemeMenuOpen] = useState(false);
+  const menu = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
   const theme = useThemeStore((state) => state.theme);
   const mode = useThemeStore((state) => state.mode);
   const setTheme = useThemeStore((state) => state.setTheme);
   const setMode = useThemeStore((state) => state.setMode);
 
+  useEffect(() => {
+    if (!isThemeMenuOpen) return;
+    const closeOutside = (event: PointerEvent | FocusEvent) => {
+      if (event.target instanceof Node && !menu.current?.contains(event.target)) setIsThemeMenuOpen(false);
+    };
+    document.addEventListener("pointerdown", closeOutside);
+    document.addEventListener("focusin", closeOutside);
+    return () => {
+      document.removeEventListener("pointerdown", closeOutside);
+      document.removeEventListener("focusin", closeOutside);
+    };
+  }, [isThemeMenuOpen]);
+
   return (
     <div className="theme-controls" aria-label="Appearance settings">
-      <div className="theme-menu-wrap">
+      <div ref={menu} className="theme-menu-wrap" onKeyDown={event => {
+        if (event.key === "Escape" && isThemeMenuOpen) {
+          setIsThemeMenuOpen(false);
+          trigger.current?.focus();
+        }
+      }}>
         <button
+          ref={trigger}
           aria-expanded={isThemeMenuOpen}
           aria-label={`Choose theme. Current theme: ${themes.find((item) => item.id === theme)?.label}`}
           className="theme-menu-trigger"
@@ -37,6 +58,7 @@ export function ThemeControls() {
                 onClick={() => {
                   setTheme(item.id);
                   setIsThemeMenuOpen(false);
+                  trigger.current?.focus();
                 }}
                 type="button"
               >
@@ -49,6 +71,7 @@ export function ThemeControls() {
       </div>
       <div aria-label="Color mode" className="mode-toggle" role="group">
         <button
+          aria-label="Light"
           aria-pressed={mode === "light"}
           className={`mode-toggle__option${mode === "light" ? " is-active" : ""}`}
           onClick={() => setMode("light")}
@@ -58,6 +81,7 @@ export function ThemeControls() {
           <span>Light</span>
         </button>
         <button
+          aria-label="Dark"
           aria-pressed={mode === "dark"}
           className={`mode-toggle__option${mode === "dark" ? " is-active" : ""}`}
           onClick={() => setMode("dark")}

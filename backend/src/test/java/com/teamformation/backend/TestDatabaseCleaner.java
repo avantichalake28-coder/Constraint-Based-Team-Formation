@@ -22,6 +22,10 @@ public final class TestDatabaseCleaner {
     private static final int REAL_MYSQL_DEFAULT_PORT = 3306;
 
     private static final List<String> MUTABLE_TABLES = List.of(
+            "social_challenges",
+            "social_identities",
+            "student_notifications",
+            "student_project_interests",
             "validation_findings",
             "mentor_approvals",
             "team_validation_reports",

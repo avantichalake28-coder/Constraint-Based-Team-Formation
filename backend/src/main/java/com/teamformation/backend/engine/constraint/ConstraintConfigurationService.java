@@ -100,6 +100,8 @@ public class ConstraintConfigurationService {
             throw new ResourceNotFoundException("Project", "id", projectId);
         }
 
+        if (project.usesCohortRules())
+            throw new BusinessException("Use the team policy endpoint to change project constraints", HttpStatus.CONFLICT);
         rejectIfLocked(project);
 
         List<ProhibitedPair> pairs = validateProhibitedPairs(projectId, request.prohibitedPairs());

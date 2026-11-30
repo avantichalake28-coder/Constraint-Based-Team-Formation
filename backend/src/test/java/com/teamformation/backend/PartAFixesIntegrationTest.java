@@ -19,7 +19,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.mail.MailSendException;
-import org.springframework.mail.SimpleMailMessage;
+import jakarta.mail.internet.MimeMessage;
+import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
@@ -56,16 +57,17 @@ class PartAFixesIntegrationTest extends AbstractIntegrationTest {
     @MockitoBean
     private JavaMailSender mailSender;
 
-    private final List<SimpleMailMessage> sentMessages = new ArrayList<>();
+    private final List<MimeMessage> sentMessages = new ArrayList<>();
 
     @BeforeEach
     void setUpMail() {
         sentMessages.clear();
+        org.mockito.Mockito.when(mailSender.createMimeMessage()).thenAnswer(call -> new JavaMailSenderImpl().createMimeMessage());
         resendRateLimiter.clearAll();
         doAnswer(invocation -> {
             sentMessages.add(invocation.getArgument(0));
             return null;
-        }).when(mailSender).send(any(SimpleMailMessage.class));
+        }).when(mailSender).send(any(MimeMessage.class));
     }
 
     @Test
@@ -174,7 +176,7 @@ class PartAFixesIntegrationTest extends AbstractIntegrationTest {
     @DisplayName("A mail failure does not roll back registration or hide the account")
     void registration_mailFailureKeepsAccount() throws Exception {
         doThrow(new MailSendException("smtp unavailable"))
-                .when(mailSender).send(any(SimpleMailMessage.class));
+                .when(mailSender).send(any(MimeMessage.class));
 
         mockMvc.perform(post("/api/v1/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -250,12 +252,14 @@ class PartAFixesIntegrationTest extends AbstractIntegrationTest {
         return "{\"email\":\"" + email + "\"}";
     }
 
-    private static String tokenFrom(SimpleMailMessage message) {
-        String body = message.getText();
+    private static String tokenFrom(MimeMessage message) throws Exception {
+        String body = (String) message.getContent();
         int start = body.indexOf("token=");
         assertThat(start).isGreaterThanOrEqualTo(0);
         int valueStart = start + "token=".length();
-        int end = body.indexOf('\n', valueStart);
-        return body.substring(valueStart, end < 0 ? body.length() : end).trim();
+        int end = body.indexOf('"', valueStart);
+        assertThat(body).contains(">Verify my email</a>").containsOnlyOnce("token=");
+        assertThat(body.replaceAll("<[^>]+>", "")).doesNotContain("token=", "http://", "https://");
+        return body.substring(valueStart, end);
     }
 }

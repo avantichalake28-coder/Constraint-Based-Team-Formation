@@ -5,6 +5,7 @@ import { AuthLayout } from "../components/AuthLayout";
 import { LoginPage } from "../features/authentication/pages/LoginPage";
 import { RegisterPage } from "../features/authentication/pages/RegisterPage";
 import { VerifyEmailPage } from "../features/authentication/pages/VerifyEmailPage";
+import { SocialCallbackPage } from "../features/authentication/pages/SocialCallbackPage";
 import { MentorAppLayout } from "../features/mentors/MentorAppLayout";
 import {
   MentorDashboardPage,
@@ -15,17 +16,16 @@ import {
   MentorStudentsPage,
   MentorTeamsPage,
 } from "../features/mentors/pages/MentorPages";
+import { AvatarSettingsPage } from "../features/students/settings/AvatarSettingsPage";
 import { StudentAppLayout } from "../features/students/StudentAppLayout";
 import {
   DashboardPage,
-  MyTeamPage,
-  NotificationsPage,
   ProfilePage,
   ProjectPreferencesPage,
   SettingsPage,
   SkillsPage,
-  TeamFormationPage,
 } from "../features/students/pages/StudentPages";
+import { DiscoverProjectsPage, FormationHistoryPage, MyTeamPage, NotificationsPage } from "../features/students/pages/StudentWorkspace";
 import { AdminLayout } from "../features/admin/AdminLayout";
 import { AdminDashboardPage } from "../features/admin/pages/AdminDashboardPage";
 import { AdminStudentManagementPage } from "../features/admin/pages/AdminStudentManagementPage";
@@ -44,6 +44,7 @@ export function App() {
             <Route element={<LoginPage />} path="/login" />
             <Route element={<RegisterPage />} path="/register" />
             <Route element={<VerifyEmailPage />} path="/verify-email" />
+            <Route element={<SocialCallbackPage />} path="/auth/callback/:provider" />
           </Route>
 
           <Route element={<ProtectedRoute />}>
@@ -52,10 +53,12 @@ export function App() {
               <Route element={<ProfilePage />} path="profile" />
               <Route element={<SkillsPage />} path="skills" />
               <Route element={<ProjectPreferencesPage />} path="preferences" />
-              <Route element={<TeamFormationPage />} path="formation" />
+              <Route element={<FormationHistoryPage />} path="formation" />
+              <Route element={<DiscoverProjectsPage />} path="projects" />
               <Route element={<MyTeamPage />} path="team" />
               <Route element={<NotificationsPage />} path="notifications" />
               <Route element={<SettingsPage />} path="settings" />
+              <Route element={<AvatarSettingsPage />} path="settings/avatar" />
             </Route>
             <Route element={<Navigate replace to="/app/settings" />} path="/settings" />
           </Route>

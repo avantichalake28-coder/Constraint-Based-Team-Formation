@@ -11,6 +11,7 @@ import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -45,6 +46,13 @@ public class StudentController {
 
     @PutMapping("/me")
     public ResponseEntity<ApiResponse<StudentProfileResponse>> updateMyProfile(
+            Authentication authentication, @Valid @RequestBody UpdateStudentProfileRequest request) {
+        return ResponseEntity.ok(ApiResponse.success(
+                studentProfileService.updateMyProfile(authentication, request), "Student profile updated successfully"));
+    }
+
+    @PatchMapping("/me")
+    public ResponseEntity<ApiResponse<StudentProfileResponse>> patchMyProfile(
             Authentication authentication, @Valid @RequestBody UpdateStudentProfileRequest request) {
         return ResponseEntity.ok(ApiResponse.success(
                 studentProfileService.updateMyProfile(authentication, request), "Student profile updated successfully"));

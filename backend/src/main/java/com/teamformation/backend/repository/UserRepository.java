@@ -3,9 +3,11 @@ package com.teamformation.backend.repository;
 import com.teamformation.backend.dto.AdminMentorResponse;
 import com.teamformation.backend.entity.User;
 import com.teamformation.backend.entity.enums.UserRole;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -51,6 +53,14 @@ public interface UserRepository extends JpaRepository<User, Long> {
      * lookup consistent regardless of how the address was typed.
      */
     Optional<User> findByEmailIgnoreCase(String email);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select u from User u where lower(u.email) = lower(:email)")
+    Optional<User> lockForVerificationResend(@Param("email") String email);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select u from User u where u.id in (select t.user.id from EmailVerificationToken t where t.tokenHash = :hash)")
+    Optional<User> lockVerificationOwner(@Param("hash") String hash);
 
     /**
      * Use case: registration must reject an email that already exists.
