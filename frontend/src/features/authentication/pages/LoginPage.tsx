@@ -1,5 +1,4 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, LoaderCircle } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
@@ -16,24 +15,19 @@ import { loginSchema, type LoginFormValues } from "../schemas/authSchemas";
 
 export function LoginPage() {
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
   const accessToken = useAuthStore((state) => state.accessToken);
   const storedUser = useAuthStore((state) => state.user);
+  const isLoading = useAuthStore((state) => state.isLoading);
+  const isHydrated = useAuthStore((state) => state.isHydrated);
+  const hydrate = useAuthStore((state) => state.hydrate);
   const signIn = useAuthStore((state) => state.signIn);
   const signOut = useAuthStore((state) => state.signOut);
-  const setUser = useAuthStore((state) => state.setUser);
-  const sessionUser = useQuery({
-    queryKey: ["auth", "me"],
-    queryFn: authService.me,
-    enabled: Boolean(accessToken && !storedUser),
-    retry: false,
-  });
   useEffect(() => {
-    if (sessionUser.data) setUser(sessionUser.data);
-  }, [sessionUser.data, setUser]);
+    if (accessToken && !isHydrated) void hydrate();
+  }, [accessToken, hydrate, isHydrated]);
   useEffect(() => {
-    if (accessToken && sessionUser.isError) signOut();
-  }, [accessToken, sessionUser.isError, signOut]);
+    if (accessToken && isHydrated && !storedUser) signOut();
+  }, [accessToken, isHydrated, signOut, storedUser]);
   const [serverError, setServerError] = useState("");
   const [infoMessage, setInfoMessage] = useState("");
   const [isResending, setIsResending] = useState(false);
@@ -50,13 +44,15 @@ export function LoginPage() {
   });
 
   if (accessToken) {
-    const role = storedUser?.role ?? sessionUser.data?.role;
+    const role = storedUser?.role;
     if (role) {
       const destination = role === "ADMIN" ? "/admin" : role === "MENTOR" ? "/mentor" : "/app";
       return <Navigate to={destination} replace />;
     }
-    if (sessionUser.isError) {
-      return <Navigate to="/login" replace state={{ reason: "session" }} />;
+    if (!isLoading && isHydrated) {
+      // Hydration found a token but no verified user; signOut clears it on the
+      // next effect pass and the form below becomes visible.
+      return null;
     }
     return (
       <div aria-live="polite" className="protected-loading">
@@ -79,7 +75,6 @@ export function LoginPage() {
 
       if (user.role === "MENTOR" || user.role === "ADMIN") {
         signIn(user);
-        queryClient.setQueryData(["auth", "me"], user);
         await navigate(user.role === "ADMIN" ? "/admin" : "/mentor", { replace: true });
         return;
       }
@@ -91,7 +86,6 @@ export function LoginPage() {
       }
 
       signIn(user);
-      queryClient.setQueryData(["auth", "me"], user);
       await navigate("/app", { replace: true });
     } catch (error) {
       signOut();
@@ -194,7 +188,7 @@ export function LoginPage() {
         </button>
       </form>
 
-      <SocialSignIn />
+      <SocialSignIn remember={() => getValues("rememberMe")} />
       <p className="auth-switch">
         Don’t have an account? <Link to="/register">Register here</Link>
       </p>

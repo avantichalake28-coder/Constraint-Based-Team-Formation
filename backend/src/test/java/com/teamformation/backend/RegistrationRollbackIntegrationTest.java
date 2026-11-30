@@ -11,7 +11,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
-import org.springframework.mail.SimpleMailMessage;
+import jakarta.mail.internet.MimeMessage;
+import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -55,16 +56,17 @@ class RegistrationRollbackIntegrationTest {
     @MockitoBean
     private JavaMailSender mailSender;
 
-    private final List<SimpleMailMessage> sentMessages = new ArrayList<>();
+    private final List<MimeMessage> sentMessages = new ArrayList<>();
 
     @BeforeEach
     void setUp() {
         TestDatabaseCleaner.clean(jdbcTemplate);
         sentMessages.clear();
+        org.mockito.Mockito.when(mailSender.createMimeMessage()).thenAnswer(call -> new JavaMailSenderImpl().createMimeMessage());
         doAnswer(invocation -> {
             sentMessages.add(invocation.getArgument(0));
             return null;
-        }).when(mailSender).send(any(SimpleMailMessage.class));
+        }).when(mailSender).send(any(MimeMessage.class));
     }
 
     @Test

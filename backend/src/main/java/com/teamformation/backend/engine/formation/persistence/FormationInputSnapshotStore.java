@@ -96,7 +96,7 @@ public class FormationInputSnapshotStore {
         List<Object[]> studentRows = new ArrayList<>(input.students().size());
         List<Object[]> skillRows = new ArrayList<>();
         for (FormationStudent student : input.students()) {
-            studentRows.add(new Object[]{snapshotId, student.studentId()});
+            studentRows.add(new Object[]{snapshotId, student.studentId(), student.diversityGroup()});
             for (Map.Entry<Long, Integer> skill
                     : sortedEntries(student.proficiencyBySkillId())) {
                 skillRows.add(new Object[]{
@@ -104,7 +104,7 @@ public class FormationInputSnapshotStore {
             }
         }
         jdbcTemplate.batchUpdate(
-                "INSERT INTO formation_input_snapshot_students (snapshot_id, student_id) VALUES (?, ?)",
+                "INSERT INTO formation_input_snapshot_students (snapshot_id, student_id, diversity_group) VALUES (?, ?, ?)",
                 studentRows);
 
         if (!skillRows.isEmpty()) {
@@ -236,10 +236,10 @@ public class FormationInputSnapshotStore {
     private FormationInput readInput(SnapshotHeader header) {
         long snapshotId = header.id();
 
-        List<Long> studentIds = jdbcTemplate.queryForList("""
-                SELECT student_id FROM formation_input_snapshot_students
-                WHERE snapshot_id = ? ORDER BY student_id
-                """, Long.class, snapshotId);
+        Map<Long,String> groups = new LinkedHashMap<>();
+        jdbcTemplate.query("SELECT student_id,diversity_group FROM formation_input_snapshot_students WHERE snapshot_id=? ORDER BY student_id",
+                row -> { groups.put(row.getLong(1),row.getString(2)); }, snapshotId);
+        var studentIds = groups.keySet();
 
         Map<Long, Map<Long, Integer>> proficiencies = new LinkedHashMap<>();
         jdbcTemplate.query("""
@@ -258,7 +258,7 @@ public class FormationInputSnapshotStore {
         List<FormationStudent> students = new ArrayList<>(studentIds.size());
         for (Long studentId : studentIds) {
             students.add(new FormationStudent(
-                    studentId, proficiencies.getOrDefault(studentId, Map.of())));
+                    studentId, proficiencies.getOrDefault(studentId, Map.of()), groups.get(studentId)));
         }
 
         List<FormationPreference> preferences = new ArrayList<>();
@@ -309,7 +309,7 @@ public class FormationInputSnapshotStore {
 
         return new FormationInput(
                 header.projectId(),
-                TeamSizePlanner.plan(
+                TeamSizePlanner.planFor(header.algorithmVersion(),
                         students.size(),
                         header.minTeamSize(),
                         header.maxTeamSize(),
@@ -351,6 +351,8 @@ public class FormationInputSnapshotStore {
                 canonical.append(',');
             }
             canonical.append(students.get(index).studentId());
+            String group = students.get(index).diversityGroup();
+            if (group != null) canonical.append(':').append(group.length()).append(':').append(group);
         }
         canonical.append('\n');
 

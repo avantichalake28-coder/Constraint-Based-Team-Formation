@@ -128,6 +128,27 @@ public class Project {
         this.courseCode = courseCode;
     }
 
+    @Column(name="minimum_cgpa")
+    private java.math.BigDecimal minimumCgpa;
+    @Column(name="gender_diversity")
+    private boolean genderDiversity;
+    @Column(name="cohort_rules")
+    private boolean cohortRules;
+
+    public java.math.BigDecimal getMinimumCgpa() { return minimumCgpa; }
+    public boolean acceptsProfile(StudentProfile profile) {
+        return minimumCgpa == null || profile != null && profile.getCgpa() != null
+                && profile.getCgpa().compareTo(minimumCgpa) >= 0;
+    }
+    public boolean isGenderDiversity() { return genderDiversity; }
+    public boolean usesCohortRules() { return cohortRules; }
+    public void configureCohort(java.math.BigDecimal minimum, boolean diversity) {
+        minimumCgpa = minimum;
+        genderDiversity = diversity;
+        cohortRules = true;
+        setTeamSizeSlack(0);
+    }
+
     public Integer getMinTeamSize() {
         return minTeamSize;
     }

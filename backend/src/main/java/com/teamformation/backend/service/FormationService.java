@@ -54,7 +54,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import java.security.SecureRandom;
+
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -117,7 +117,7 @@ public class FormationService {
     private final TransactionTemplate transactionTemplate;
     private final TransactionTemplate readOnlyTransactionTemplate;
     private final FormationSearchLimits searchLimits;
-    private final SecureRandom secureRandom = new SecureRandom();
+
 
     public FormationService(
             ProjectRepository projectRepository,
@@ -178,7 +178,7 @@ public class FormationService {
 
             preflight(projectId, mentor);
 
-            long seed = secureRandom.nextLong() & Long.MAX_VALUE;
+            long seed = projectId; // Stable tie-breaks for repeated runs of the same project.
             FormationJob job = transactionTemplate.execute(
                     status -> createReadyJob(projectId, mentor, seed));
             Long jobId = Objects.requireNonNull(job, "formation job must be created").getId();
@@ -232,12 +232,12 @@ public class FormationService {
         ConstraintConfiguration configuration =
                 constraintConfigurationService.loadCurrentConfiguration(projectId);
         FormationInput input = formationInputLoader.load(
-                project, configuration, seed, ALGORITHM_VERSION);
+                project, configuration, seed, project.usesCohortRules() ? com.teamformation.backend.engine.constraint.TeamSizePlanner.COHORT_VERSION : ALGORITHM_VERSION);
         requireFeasible(input);
 
         FormationJob job = new FormationJob(project, configuration.version(), mentor);
         job.setSeed(seed);
-        job.setAlgorithmVersion(ALGORITHM_VERSION);
+        job.setAlgorithmVersion(input.algorithmVersion());
         job = formationJobRepository.saveAndFlush(job);
 
         // The snapshot is written in the same transaction as the READY job, so
@@ -264,6 +264,10 @@ public class FormationService {
             throw FormationException.infeasible(input.planner().explanation());
         }
 
+        if (input.students().getFirst().diversityGroup() != null && !FormationStudent.enoughGroups(
+                input.students().stream().map(FormationStudent::diversityGroup), input.planner().teamCount()))
+            throw FormationException.infeasible("Too few distinct declared genders to cover every team.");
+
         ConstraintConfiguration configuration = new ConstraintConfiguration(
                 input.constraintVersion(),
                 input.prohibitedPairs(),
@@ -280,7 +284,7 @@ public class FormationService {
                 input.teamSizeSlack(),
                 configuration,
                 roster,
-                input.skillNames());
+                input.skillNames(), input.algorithmVersion());
         if (report.overallStatus() == FeasibilityStatus.INFEASIBLE) {
             String reason = report.findings().stream()
                     .map(finding -> finding.message())

@@ -54,6 +54,31 @@ public class ProjectController {
         this.preferenceService = preferenceService;
     }
 
+    @GetMapping("/{projectId}/team-policy")
+    public ApiResponse<ProjectService.Policy> policy(Authentication auth, @PathVariable Long projectId) {
+        return ApiResponse.success(projectService.policy(auth,projectId),"Team policy");
+    }
+
+    @PutMapping("/{projectId}/team-policy")
+    public ApiResponse<ProjectService.Policy> policy(Authentication auth, @PathVariable Long projectId, @RequestBody ProjectService.Policy request) {
+        return ApiResponse.success(projectService.updatePolicy(auth,projectId,request),"Team policy saved");
+    }
+
+    @PutMapping("/{projectId}/roster/{studentId}/eligibility")
+    public ApiResponse<Boolean> eligibility(Authentication auth, @PathVariable Long projectId, @PathVariable long studentId, @org.springframework.web.bind.annotation.RequestParam boolean eligible) {
+        return ApiResponse.success(projectService.setEligibility(auth,projectId,studentId,eligible),"Eligibility saved");
+    }
+
+    @GetMapping("/{projectId}/interests")
+    public ApiResponse<List<ProjectService.InterestedStudent>> interests(Authentication auth, @PathVariable Long projectId) {
+        return ApiResponse.success(projectService.interestedStudents(auth, projectId), "Interested students");
+    }
+
+    @PostMapping("/{projectId}/revision")
+    public ApiResponse<ProjectResponse> revise(Authentication auth, @PathVariable Long projectId) {
+        return ApiResponse.success(projectService.revise(auth, projectId), "Revised project");
+    }
+
     @PostMapping
     public ResponseEntity<ApiResponse<ProjectResponse>> createProject(
             Authentication authentication, @Valid @RequestBody ProjectRequest request) {

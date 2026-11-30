@@ -36,7 +36,52 @@ public class ProjectService {
     private final ProjectRepository projectRepository;
     private final CurrentUserService currentUserService;
 
-    public ProjectService(ProjectRepository projectRepository, CurrentUserService currentUserService) {
+    private final org.springframework.jdbc.core.JdbcTemplate sql;
+    public record Policy(int minTeamSize, int maxTeamSize, java.math.BigDecimal minimumCgpa, boolean genderDiversity) {}
+
+    @Transactional(readOnly=true)
+    public Policy policy(Authentication auth, Long id) {
+        User mentor = currentUserService.requireCurrentUserWithRole(auth, UserRole.MENTOR);
+        Project project = projectRepository.findByIdAndMentorId(id, mentor.getId()).orElseThrow(
+                () -> new ResourceNotFoundException("Project","id",id));
+        return new Policy(project.getMinTeamSize(), project.getMaxTeamSize(), project.getMinimumCgpa(), project.isGenderDiversity());
+    }
+
+    private Project editablePolicy(Authentication auth, Long id) {
+        User mentor = currentUserService.requireCurrentUserWithRole(auth, UserRole.MENTOR);
+        Project project = requireOwnedProjectForUpdate(id,mentor);
+        if (arePreferencesLocked(project) || !(project.getStatus()==ProjectStatus.DRAFT || project.getStatus()==ProjectStatus.PUBLISHED))
+            throw new BusinessException("Project inputs are locked", HttpStatus.CONFLICT);
+        return project;
+    }
+
+    @Transactional
+    public Policy updatePolicy(Authentication auth, Long id, Policy policy) {
+        Project project = editablePolicy(auth,id);
+        var minimum = policy.minimumCgpa();
+        if (policy.minTeamSize()<2 || policy.maxTeamSize()<policy.minTeamSize() || policy.maxTeamSize()>20
+                || minimum!=null && (minimum.signum()<0 || minimum.compareTo(java.math.BigDecimal.TEN)>0 || minimum.scale()>2))
+            throw new BusinessException("Choose team sizes between 2 and 20 and a CGPA between 0 and 10");
+        project.setMinTeamSize(policy.minTeamSize());
+        project.setMaxTeamSize(policy.maxTeamSize());
+        project.configureCohort(minimum, policy.genderDiversity());
+        return policy;
+    }
+
+    @Transactional
+    public boolean setEligibility(Authentication auth, Long id, long student, boolean eligible) {
+        editablePolicy(auth,id);
+        int changed = sql.update("UPDATE project_roster SET eligibility_status=? WHERE project_id=? AND student_id=?",
+                eligible?"ELIGIBLE":"EXCLUDED",id,student);
+        if (changed==0) throw new ResourceNotFoundException("Roster entry","studentId",student);
+        return eligible;
+    }
+
+    public record InterestedStudent(long id, String name, String srn) {}
+
+    public ProjectService(ProjectRepository projectRepository, CurrentUserService currentUserService,
+                          org.springframework.jdbc.core.JdbcTemplate sql) {
+        this.sql = sql;
         this.projectRepository = projectRepository;
         this.currentUserService = currentUserService;
     }
@@ -75,9 +120,63 @@ public class ProjectService {
                 request.teamSizeSlack(),
                 request.preferenceDeadline());
         validateProjectSettings(project, request.preferenceDeadline(), null);
+        project.configureCohort(null,false);
         project.setStatus(ProjectStatus.DRAFT);
         projectRepository.save(project);
         return toResponse(project);
+    }
+
+    @Transactional(readOnly = true)
+    public java.util.List<InterestedStudent> interestedStudents(Authentication auth, Long projectId) {
+        User mentor = currentUserService.requireCurrentUserWithRole(auth, UserRole.MENTOR);
+        projectRepository.findByIdAndMentorId(projectId, mentor.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("Project", "id", projectId));
+        return sql.query("""
+                SELECT u.id, u.full_name, profile.srn FROM student_project_interests i
+                JOIN users u ON u.id=i.student_id
+                LEFT JOIN student_profiles profile ON profile.user_id=u.id
+                LEFT JOIN project_roster r ON r.project_id=i.project_id AND r.student_id=i.student_id
+                WHERE i.project_id=? AND r.id IS NULL ORDER BY i.created_at,u.id
+                """, (row, n) -> new InterestedStudent(row.getLong(1), row.getString(2), row.getString(3)), projectId);
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public ProjectResponse revise(Authentication auth, Long projectId) {
+        User mentor = currentUserService.requireCurrentUserWithRole(auth, UserRole.MENTOR);
+        Project source = requireOwnedProjectForUpdate(projectId, mentor);
+        if (!java.util.Set.of(ProjectStatus.FORMED, ProjectStatus.APPROVED, ProjectStatus.COMPLETED).contains(source.getStatus()))
+            throw new BusinessException("A revised draft requires a completed formation run", HttpStatus.CONFLICT);
+        var existing = sql.queryForList("SELECT id FROM projects WHERE previous_project_id=?", Long.class, projectId);
+        if (!existing.isEmpty()) return toResponse(projectRepository.findById(existing.getFirst()).orElseThrow());
+        String title = source.getTitle();
+        String suffix = " (revision)";
+        Project draft = new Project(mentor, title.substring(0, Math.min(title.length(), 200 - suffix.length())) + suffix,
+                source.getProblemStatement(), source.getCourseCode(), source.getMinTeamSize(), source.getMaxTeamSize(),
+                source.getTeamSizeSlack(), null);
+        if (source.usesCohortRules()) draft.configureCohort(source.getMinimumCgpa(), source.isGenderDiversity());
+        draft.setStatus(ProjectStatus.DRAFT);
+        projectRepository.saveAndFlush(draft);
+        long id = draft.getId();
+        sql.update("UPDATE projects SET previous_project_id=? WHERE id=?", projectId, id);
+        sql.update("""
+                INSERT INTO project_roster(project_id,student_id,eligibility_status)
+                SELECT ?,student_id,eligibility_status FROM project_roster WHERE project_id=?
+                """, id, projectId);
+        sql.update("""
+                INSERT INTO teammate_preferences(project_id,student_id,preferred_student_id,priority_rank)
+                SELECT ?,student_id,preferred_student_id,priority_rank FROM teammate_preferences WHERE project_id=?
+                """, id, projectId);
+        sql.update("""
+                INSERT INTO project_constraint_versions(project_id,version,changed_by)
+                SELECT ?,1,? WHERE EXISTS(SELECT 1 FROM project_constraint_versions WHERE project_id=?)
+                """, id, mentor.getId(), projectId);
+        sql.update("""
+                INSERT INTO project_constraints(project_id,constraint_type,rule_type,rule_configuration,weight,version,is_active)
+                SELECT ?,constraint_type,rule_type,rule_configuration,weight,1,TRUE FROM project_constraints
+                WHERE project_id=? AND is_active=TRUE AND version=(
+                    SELECT MAX(version) FROM project_constraint_versions WHERE project_id=?)
+                """, id, projectId, projectId);
+        return toResponse(draft);
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)

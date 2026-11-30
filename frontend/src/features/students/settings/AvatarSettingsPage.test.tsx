@@ -1,11 +1,12 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it } from "vitest";
 import { AppProviders } from "../../../app/providers";
 import { useThemeStore } from "../../../stores/themeStore";
 import { AvatarSettingsPage } from "./AvatarSettingsPage";
 import { studentAvatarRegistry, studentCharacterIds } from "../avatar/avatarRegistry";
 import { useStudentAvatarStore } from "../avatar/avatarStore";
+import { StudentAppLayout } from "../StudentAppLayout";
 
 describe("avatar settings", () => {
   beforeEach(() => {
@@ -17,8 +18,12 @@ describe("avatar settings", () => {
   it("shows all 16 originals and saves the selected character in this browser", () => {
     render(
       <AppProviders>
-        <MemoryRouter>
-          <AvatarSettingsPage />
+        <MemoryRouter initialEntries={["/app/settings/avatar"]}>
+          <Routes>
+            <Route path="/app" element={<StudentAppLayout />}>
+              <Route path="settings/avatar" element={<AvatarSettingsPage />} />
+            </Route>
+          </Routes>
         </MemoryRouter>
       </AppProviders>,
     );

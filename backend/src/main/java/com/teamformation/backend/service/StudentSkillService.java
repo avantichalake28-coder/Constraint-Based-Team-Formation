@@ -30,8 +30,8 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Student skill selection from the mentor/admin catalogue. Every PUT replaces
- * the whole set atomically. Skills are trusted as entered.
+ * Student skill selection from the master catalogue. Every PUT replaces
+ * the whole set atomically inside a transaction.
  */
 @Service
 public class StudentSkillService {
@@ -61,7 +61,11 @@ public class StudentSkillService {
     @Transactional(readOnly = true)
     public List<StudentSkillResponse> getMySkills(Authentication authentication) {
         StudentProfile profile = loadOwnProfile(authentication);
-        return studentSkillRepository.findByStudentProfileId(profile.getId()).stream()
+        List<StudentSkill> skills = studentSkillRepository.findByStudentId(profile.getUser().getId());
+        if (skills.isEmpty()) {
+            skills = studentSkillRepository.findByStudentProfileId(profile.getId());
+        }
+        return skills.stream()
                 .sorted(Comparator.comparing(skill -> skill.getSkill().getName()))
                 .map(this::toResponse)
                 .toList();
@@ -71,19 +75,31 @@ public class StudentSkillService {
     public List<StudentSkillResponse> replaceMySkills(
             Authentication authentication, UpdateStudentSkillsRequest request) {
         StudentProfile profile = loadOwnProfile(authentication);
+        User student = profile.getUser();
 
         // Serialise this replacement with formation input loading for every
         // project the student is rostered on. Rows are locked in ascending id
         // order so two concurrent skill updates cannot deadlock each other, and
         // T1 always takes a single project lock, so no cycle is possible.
-        lockRosteredProjects(profile.getUser().getId());
+        lockRosteredProjects(student.getId());
 
-        List<StudentSkillRequest> requested = request.skills();
+        List<StudentSkillRequest> requested = request.skills() != null ? request.skills() : List.of();
 
         Set<Long> seen = new LinkedHashSet<>();
         for (StudentSkillRequest item : requested) {
-            if (!seen.add(item.skillId())) {
-                throw new BusinessException("Duplicate skill id in request: " + item.skillId());
+            Long skillId = item.resolvedSkillId();
+            if (skillId == null) {
+                throw new BusinessException("Skill id is required");
+            }
+            if (item.proficiency() == null || item.proficiencyLevel() == null) {
+                throw new BusinessException("Proficiency is required");
+            }
+            int level = item.proficiencyLevel();
+            if (level < 1 || level > 5 || StudentSkill.toProficiency(level) != item.proficiency()) {
+                throw new BusinessException("Choose a consistent skill proficiency between 1 and 5");
+            }
+            if (!seen.add(skillId)) {
+                throw new BusinessException("Duplicate skill id in request: " + skillId);
             }
         }
 
@@ -98,11 +114,13 @@ public class StudentSkillService {
             throw new BusinessException("Unknown skill ids: " + missing);
         }
 
+        studentSkillRepository.deleteByStudentId(student.getId());
         studentSkillRepository.deleteByStudentProfileId(profile.getId());
+
         List<StudentSkill> saved = new ArrayList<>();
         for (StudentSkillRequest item : requested) {
             saved.add(studentSkillRepository.save(
-                    new StudentSkill(profile, skills.get(item.skillId()), item.proficiency())));
+                    new StudentSkill(profile, skills.get(item.resolvedSkillId()), item.proficiencyLevel())));
         }
         return saved.stream()
                 .sorted(Comparator.comparing(skill -> skill.getSkill().getName()))
@@ -125,6 +143,10 @@ public class StudentSkillService {
     private StudentSkillResponse toResponse(StudentSkill studentSkill) {
         Skill skill = studentSkill.getSkill();
         return new StudentSkillResponse(
-                skill.getId(), skill.getName(), skill.getCategory(), studentSkill.getProficiencyLevel());
+                skill.getId(),
+                skill.getName(),
+                skill.getCategory(),
+                studentSkill.getProficiency(),
+                studentSkill.getProficiencyLevel());
     }
 }

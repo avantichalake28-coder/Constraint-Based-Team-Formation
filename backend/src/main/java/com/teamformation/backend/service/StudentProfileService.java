@@ -16,6 +16,13 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 
+import static com.teamformation.backend.dto.UpdateStudentProfileRequest.CGPA;
+import static com.teamformation.backend.dto.UpdateStudentProfileRequest.DEPARTMENT;
+import static com.teamformation.backend.dto.UpdateStudentProfileRequest.FULL_NAME;
+import static com.teamformation.backend.dto.UpdateStudentProfileRequest.INTERESTS;
+import static com.teamformation.backend.dto.UpdateStudentProfileRequest.SEMESTER;
+import static com.teamformation.backend.dto.UpdateStudentProfileRequest.YEAR;
+
 /**
  * Student-owned profile operations. The SRN and email are never editable
  * through the update payload.
@@ -49,23 +56,38 @@ public class StudentProfileService {
         User user = profile.getUser();
         Instant now = Instant.now();
 
-        if (request.fullName() != null) {
-            String fullName = request.fullName().trim();
-            if (fullName.isEmpty()) {
+        if (request.has(FULL_NAME)) {
+            String fullName = normalizeNullable(request.getFullName());
+            if (fullName == null) {
                 throw new BusinessException("Full name must not be blank");
             }
             user.setFullName(fullName);
             user.setUpdatedAt(now);
             userRepository.save(user);
         }
-        if (request.department() != null) {
-            profile.setDepartment(normalizeNullable(request.department()));
+        if (request.has(DEPARTMENT)) {
+            profile.setDepartment(normalizeNullable(request.getDepartment()));
         }
-        if (request.semester() != null) {
-            profile.setSemester(request.semester());
+        if (request.has(INTERESTS)) {
+            profile.setInterests(normalizeNullable(request.getInterests()));
         }
-        if (request.interests() != null) {
-            profile.setInterests(normalizeNullable(request.interests()));
+        if (request.has(YEAR)) {
+            profile.setYear(request.getYear());
+            if (!request.has(SEMESTER)) {
+                // Keep the legacy semester field consistent with the academic
+                // year. The second semester of that year is the stored value.
+                profile.setSemester(request.getYear() == null ? null : request.getYear() * 2);
+            }
+        }
+        if (request.has(SEMESTER)) {
+            profile.setSemester(request.getSemester());
+            if (!request.has(YEAR)) {
+                profile.setYear(StudentProfile.deriveYearFromSemester(request.getSemester()));
+            }
+        }
+        if (request.has("gender")) profile.setGender(request.getGender());
+        if (request.has(CGPA)) {
+            profile.setCgpa(request.getCgpa());
         }
         profile.setUpdatedAt(now);
         studentProfileRepository.save(profile);
@@ -79,19 +101,29 @@ public class StudentProfileService {
     }
 
     private String normalizeNullable(String value) {
+        if (value == null) {
+            return null;
+        }
         String trimmed = value.trim();
         return trimmed.isEmpty() ? null : trimmed;
     }
 
     private StudentProfileResponse toResponse(StudentProfile profile) {
         User user = profile.getUser();
+        Integer year = profile.getYear() != null
+                ? profile.getYear()
+                : StudentProfile.deriveYearFromSemester(profile.getSemester());
         return new StudentProfileResponse(
                 profile.getId(),
                 profile.getSrn(),
                 user.getFullName(),
+                user.getFullName(),
                 user.getEmail(),
                 profile.getDepartment(),
+                year,
                 profile.getSemester(),
+                profile.getCgpa(),
+                profile.getGender(),
                 profile.getInterests(),
                 profile.getCreatedAt(),
                 profile.getUpdatedAt());

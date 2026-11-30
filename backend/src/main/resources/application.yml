@@ -36,16 +36,22 @@ spring:
   # Mail — SMTP coordinates come from the environment
   # ---------------------------------------------------------------------------
   mail:
-    host: ${MAIL_HOST:localhost}
-    port: ${MAIL_PORT:1025}
-    username: ${MAIL_USERNAME:}
+    host: ${MAIL_HOST:smtp.gmail.com}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:teamformation.project@gmail.com}
     password: ${MAIL_PASSWORD:}
     properties:
       mail:
         smtp:
-          auth: ${MAIL_SMTP_AUTH:false}
+          auth: ${MAIL_SMTP_AUTH:true}
           starttls:
-            enable: ${MAIL_SMTP_STARTTLS:false}
+            enable: ${MAIL_SMTP_STARTTLS:true}
+            required: ${MAIL_SMTP_STARTTLS:true}
+          ssl:
+            checkserveridentity: true
+          connectiontimeout: 10000
+          timeout: 15000
+          writetimeout: 15000
 
   # ---------------------------------------------------------------------------
   # JPA / Hibernate
@@ -57,7 +63,7 @@ spring:
     properties:
       hibernate:
         format_sql: true
-    show-sql: false
+  show-sql: false
 
   # ---------------------------------------------------------------------------
   # Flyway
@@ -68,6 +74,11 @@ spring:
     baseline-on-migrate: true
     baseline-version: "0"
     validate-on-migrate: true
+
+logging:
+  level:
+    # Spring MVC includes parsed request DTOs in DEBUG logs; these may contain credentials.
+    org.springframework.web.servlet.mvc.method.annotation.RequestResponseBodyMethodProcessor: WARN
 
 # =============================================================================
 # Engine 3 — bounded formation search

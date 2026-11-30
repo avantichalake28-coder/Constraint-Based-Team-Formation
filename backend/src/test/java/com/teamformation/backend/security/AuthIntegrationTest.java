@@ -1,6 +1,10 @@
 package com.teamformation.backend.security;
 
 import com.teamformation.backend.TestDatabaseCleaner;
+import com.teamformation.backend.security.service.SocialAccounts;
+import com.teamformation.backend.security.service.SocialProviders;
+import com.teamformation.backend.exception.BusinessException;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.teamformation.backend.TestcontainersConfiguration;
 import com.teamformation.backend.entity.EmailVerificationToken;
 import com.teamformation.backend.entity.StudentProfile;
@@ -25,7 +29,8 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.mail.SimpleMailMessage;
+import jakarta.mail.internet.MimeMessage;
+import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
@@ -36,6 +41,10 @@ import org.springframework.test.web.servlet.MvcResult;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
@@ -92,17 +101,49 @@ class AuthIntegrationTest {
     @MockitoBean
     private JavaMailSender mailSender;
 
-    private final List<SimpleMailMessage> sentMessages = new ArrayList<>();
+    private final List<MimeMessage> sentMessages = new ArrayList<>();
+
+    @Autowired private SocialAccounts social;
+
+    @Test
+    void socialRegistrationRequiresVerificationAndConsumesTicketOnce() throws Exception {
+        var identity = new SocialProviders.Identity("google", "student-123", "social@kletech.ac.in");
+        var challenge = social.identify(identity, true);
+        assertThat(challenge.action()).isEqualTo("register");
+        assertThat(social.finish(challenge.ticket(), "Alex", "02FE24BCS141", VALID_PASSWORD, true).action()).isEqualTo("verify");
+        assertThatThrownBy(() -> social.finish(challenge.ticket(), "Alex", "02FE24BCS141", VALID_PASSWORD, true))
+                .isInstanceOf(BusinessException.class);
+        assertThat(social.identify(identity, false).login()).isNull();
+        mockMvc.perform(get(VERIFY_URL).param("token", latestVerificationToken())).andExpect(status().isOk());
+        String access = social.identify(identity, false).login().accessToken();
+        mockMvc.perform(get(ME_URL).header(HttpHeaders.AUTHORIZATION, bearer(access)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.role").value("STUDENT"));
+    }
+
+    @Test
+    void existingMentorMustProveAccountOwnershipBeforeGithubLogin() throws Exception {
+        var user = saveUser("mentor@kletech.ac.in", UserRole.MENTOR, true);
+        var identity = new SocialProviders.Identity("github", "101", user.getEmail());
+        var challenge = social.identify(identity, false);
+        assertThat(challenge.action()).isEqualTo("link");
+        assertThatThrownBy(() -> social.finish(challenge.ticket(), null, null, "wrong-password", false))
+                .isInstanceOf(BusinessException.class);
+        social.finish(challenge.ticket(), null, null, VALID_PASSWORD, false);
+        var result = social.identify(identity, false);
+        mockMvc.perform(get(ME_URL).header(HttpHeaders.AUTHORIZATION, bearer(result.login().accessToken())))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.role").value("MENTOR"));
+    }
 
     @BeforeEach
     void setUp() {
         TestDatabaseCleaner.clean(jdbcTemplate);
         loginAttemptService.clearAll();
         sentMessages.clear();
+        org.mockito.Mockito.when(mailSender.createMimeMessage()).thenAnswer(call -> new JavaMailSenderImpl().createMimeMessage());
         doAnswer(invocation -> {
             sentMessages.add(invocation.getArgument(0));
             return null;
-        }).when(mailSender).send(any(SimpleMailMessage.class));
+        }).when(mailSender).send(any(MimeMessage.class));
     }
 
     // ------------------------------------------------------------------
@@ -240,6 +281,29 @@ class AuthIntegrationTest {
         User activated = userRepository.findByEmailIgnoreCase("student.nine@kletech.ac.in").orElseThrow();
         assertThat(activated.isActive()).isTrue();
         assertThat(tokenRepository.findAll().getFirst().getUsedAt()).isNotNull();
+    }
+
+    @Test
+    void simultaneousVerificationRequestsConsumeOneLinkOnce() throws Exception {
+        register("Student Verify", "verify@kletech.ac.in", VALID_PASSWORD, "02FE24BCS199");
+        MimeMessage message = sentMessages.getLast();
+        message.saveChanges();
+        assertThat(message.isMimeType("text/html")).isTrue();
+        assertThat(message.getAllRecipients()[0].toString()).isEqualTo("verify@kletech.ac.in");
+        assertThat(message.getSubject()).isEqualTo("Verify your SkillMatch student account");
+        String token = latestVerificationToken();
+        var start = new CyclicBarrier(2);
+        Callable<Integer> verify = () -> {
+            start.await(10, TimeUnit.SECONDS);
+            return mockMvc.perform(get(VERIFY_URL).param("token", token))
+                    .andReturn().getResponse().getStatus();
+        };
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var first = executor.submit(verify);
+            var second = executor.submit(verify);
+            assertThat(List.of(first.get(20, TimeUnit.SECONDS), second.get(20, TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(200, 400);
+        }
     }
 
     @Test
@@ -527,14 +591,16 @@ class AuthIntegrationTest {
                 .andExpect(status().isCreated());
     }
 
-    private String latestVerificationToken() {
+    private String latestVerificationToken() throws Exception {
         assertThat(sentMessages).isNotEmpty();
-        String body = sentMessages.getLast().getText();
+        String body = (String) sentMessages.getLast().getContent();
         int start = body.indexOf("token=");
         assertThat(start).isGreaterThanOrEqualTo(0);
         int valueStart = start + "token=".length();
-        int end = body.indexOf('\n', valueStart);
-        return body.substring(valueStart, end < 0 ? body.length() : end).trim();
+        int end = body.indexOf('"', valueStart);
+        assertThat(body).contains(">Verify my email</a>").containsOnlyOnce("token=");
+        assertThat(body.replaceAll("<[^>]+>", "")).doesNotContain("token=", "http://", "https://");
+        return body.substring(valueStart, end);
     }
 
     private User saveUser(String email, UserRole role, boolean active) {

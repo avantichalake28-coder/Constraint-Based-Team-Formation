@@ -132,6 +132,42 @@ class DatabaseConstraintIntegrationTest {
                 student1Id, "02FE24BCS199", "CSE"));
     }
 
+    @Test
+    @DisplayName("Academic year outside 1-4 is rejected by the database")
+    void insertStudentProfile_rejectsYearOutsideRange() {
+        long userId = insertUser("bad-year@example.com", "STUDENT");
+
+        assertRejected(() -> jdbcTemplate.update(
+                "INSERT INTO student_profiles (user_id, srn, department, year) VALUES (?, ?, ?, ?)",
+                userId, "02FE24BCS181", "CSE", 0));
+        assertRejected(() -> jdbcTemplate.update(
+                "INSERT INTO student_profiles (user_id, srn, department, year) VALUES (?, ?, ?, ?)",
+                userId, "02FE24BCS181", "CSE", 5));
+    }
+
+    @Test
+    @DisplayName("CGPA outside 0.00-10.00 is rejected and 10.00 is storable")
+    void insertStudentProfile_enforcesCgpaRange() {
+        long invalidUserId = insertUser("bad-cgpa@example.com", "STUDENT");
+
+        assertRejected(() -> jdbcTemplate.update(
+                "INSERT INTO student_profiles (user_id, srn, department, cgpa) VALUES (?, ?, ?, ?)",
+                invalidUserId, "02FE24BCS182", "CSE", new java.math.BigDecimal("10.01")));
+        assertRejected(() -> jdbcTemplate.update(
+                "INSERT INTO student_profiles (user_id, srn, department, cgpa) VALUES (?, ?, ?, ?)",
+                invalidUserId, "02FE24BCS182", "CSE", new java.math.BigDecimal("-0.01")));
+
+        long validUserId = insertUser("boundary-cgpa@example.com", "STUDENT");
+        jdbcTemplate.update(
+                "INSERT INTO student_profiles (user_id, srn, department, cgpa) VALUES (?, ?, ?, ?)",
+                validUserId, "02FE24BCS183", "CSE", new java.math.BigDecimal("10.00"));
+
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT cgpa FROM student_profiles WHERE user_id = ?",
+                java.math.BigDecimal.class,
+                validUserId)).isEqualByComparingTo("10.00");
+    }
+
     // ------------------------------------------------------------------
     // C. Eligibility roster
     // ------------------------------------------------------------------
@@ -502,8 +538,8 @@ class DatabaseConstraintIntegrationTest {
 
     private void insertStudentSkill(long profileId, long skillId, int proficiency) {
         jdbcTemplate.update(
-                "INSERT INTO student_skills (profile_id, skill_id, proficiency_level) VALUES (?, ?, ?)",
-                profileId, skillId, proficiency);
+                "INSERT INTO student_skills (student_id, profile_id, skill_id, proficiency_level) SELECT user_id, id, ?, ? FROM student_profiles WHERE id=?",
+                skillId, proficiency, profileId);
     }
 
     private long insertCandidateTeam(long project, long formationJobId, String name) {

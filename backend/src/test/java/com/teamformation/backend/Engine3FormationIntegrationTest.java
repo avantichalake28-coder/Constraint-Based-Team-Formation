@@ -127,6 +127,46 @@ class Engine3FormationIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void publicationValidatesMovesAndExposesOnlyTheStudentsOwnTeam() throws Exception {
+        User mentor = saveUser("publish@college.edu", UserRole.MENTOR);
+        Fixture f = fixture(mentor, 4, 2, 2, 0, "publish", 710);
+        var result = mockMvc.perform(post(jobsPath(f.project)).header(HttpHeaders.AUTHORIZATION, bearer(mentor)))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        Number jobId = JsonPath.read(result, "$.data.id");
+        Number team = JsonPath.read(result, "$.data.teams[0].id");
+        Number student = JsonPath.read(result, "$.data.teams[1].members[0].studentId");
+        String url = jobsPath(f.project) + "/" + jobId;
+        String invalid = "{\"moves\":{\"" + student + "\":" + team + "}}";
+        mockMvc.perform(post(url + "/publish").header(HttpHeaders.AUTHORIZATION, bearer(mentor))
+                        .contentType(MediaType.APPLICATION_JSON).content(invalid)).andExpect(status().isConflict());
+        mockMvc.perform(post(url + "/publish").header(HttpHeaders.AUTHORIZATION, bearer(f.students.getFirst())))
+                .andExpect(status().isForbidden());
+        for (int attempt = 0; attempt < 2; attempt++)
+            mockMvc.perform(post(url + "/publish").header(HttpHeaders.AUTHORIZATION, bearer(mentor)))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.published").value(true));
+        String token = bearer(f.students.getFirst());
+        mockMvc.perform(get("/api/v1/students/me/teams").header(HttpHeaders.AUTHORIZATION, token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.length()").value(1))
+                .andExpect(jsonPath("$.data[0].members.length()").value(2));
+        mockMvc.perform(get("/api/v1/students/me/history").header(HttpHeaders.AUTHORIZATION, token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data[0].published").value(true));
+        mockMvc.perform(put("/api/v1/students/me/notifications/read").header(HttpHeaders.AUTHORIZATION, token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data").value(1));
+
+        String revisionUrl = "/api/v1/projects/" + f.project.getId() + "/revision";
+        var revision = mockMvc.perform(post(revisionUrl).header(HttpHeaders.AUTHORIZATION, bearer(mentor)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("DRAFT"))
+                .andReturn().getResponse().getContentAsString();
+        Number draftId = JsonPath.read(revision, "$.data.id");
+        mockMvc.perform(post(revisionUrl).header(HttpHeaders.AUTHORIZATION, bearer(mentor)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.id").value(draftId.intValue()));
+        mockMvc.perform(get("/api/v1/projects/" + draftId + "/roster").header(HttpHeaders.AUTHORIZATION, bearer(mentor)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.content.length()").value(4));
+        mockMvc.perform(get("/api/v1/students/me/teams").header(HttpHeaders.AUTHORIZATION, token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.length()").value(1));
+    }
+
+    @Test
     @DisplayName("A rerun after a COMPLETED job is allowed and keeps both runs")
     void startFormation_allowsRerunAfterCompletion() throws Exception {
         User mentor = saveUser("formation.rerun@college.edu", UserRole.MENTOR);
@@ -359,6 +399,45 @@ class Engine3FormationIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.assignedStudentCount").value(2))
                 .andExpect(jsonPath("$.data.teamCount").value(1));
+    }
+
+    @Test
+    void cohortPolicyFiltersStudentsAndPreservesDiversityThroughPublication() throws Exception {
+        User mentor = saveUser("cohort@college.edu", UserRole.MENTOR);
+        Project project = saveFormationProject(mentor, ProjectStatus.PUBLISHED, 2, 4, 0);
+        var students = saveStudents(9, "cohort", 801);
+        addRoster(project, students.toArray(User[]::new));
+        for (int i=0;i<students.size();i++) {
+            jdbcTemplate.update("UPDATE student_profiles SET gender=?,cgpa=? WHERE user_id=?",
+                    i<2?"Woman":"Man", i==7?null:8, students.get(i).getId());
+        }
+        String url = PROJECTS + "/" + project.getId();
+        String token = bearer(mentor);
+        mockMvc.perform(put(url+"/team-policy").header(HttpHeaders.AUTHORIZATION,token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"minTeamSize\":3,\"maxTeamSize\":4,\"minimumCgpa\":7,\"genderDiversity\":true}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(put(url+"/roster/"+students.get(8).getId()+"/eligibility?eligible=false")
+                .header(HttpHeaders.AUTHORIZATION,token)).andExpect(status().isOk());
+        mockMvc.perform(post(url+"/lock-preferences").header(HttpHeaders.AUTHORIZATION,token)).andExpect(status().isOk());
+        String result = mockMvc.perform(post(jobsPath(project)).header(HttpHeaders.AUTHORIZATION,token))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.data.assignedStudentCount").value(7))
+                .andExpect(jsonPath("$.data.teamCount").value(2)).andReturn().getResponse().getContentAsString();
+        List<Map<String,Object>> teams = JsonPath.read(result,"$.data.teams");
+        assertThat(teamIndexOf(teams,students.get(0).getId())).isNotEqualTo(teamIndexOf(teams,students.get(1).getId()));
+        int firstIndex = teamIndexOf(teams,students.get(0).getId());
+        int secondIndex = 1-firstIndex;
+        Number firstTeamId = (Number) teams.get(firstIndex).get("id");
+        Number secondTeamId = (Number) teams.get(secondIndex).get("id");
+        var members = (List<Map<String,Object>>) teams.get(secondIndex).get("members");
+        long swapPartner = members.stream().mapToLong(member -> ((Number)member.get("studentId")).longValue())
+                .filter(id -> id != students.get(1).getId()).findFirst().orElseThrow();
+        Number job = JsonPath.read(result,"$.data.id");
+        String invalidSwap = "{\"moves\":{\"" + students.get(0).getId() + "\":" + secondTeamId
+                + ",\"" + swapPartner + "\":" + firstTeamId + "}}";
+        mockMvc.perform(post(jobsPath(project)+"/"+job+"/publish").header(HttpHeaders.AUTHORIZATION,token)
+                .contentType(MediaType.APPLICATION_JSON).content(invalidSwap)).andExpect(status().isConflict());
+        mockMvc.perform(post(jobsPath(project)+"/"+job+"/publish").header(HttpHeaders.AUTHORIZATION,token)).andExpect(status().isOk());
     }
 
     private Fixture fixture(

@@ -1,40 +1,47 @@
 import { useQuery } from "@tanstack/react-query";
-import { LoaderCircle } from "lucide-react";
+import { Link } from "react-router-dom";
 import { getApiErrorMessage } from "../../../utils/apiError";
 import { adminService } from "../adminService";
 
-export function AdminAnalyticsPage() {
-  const metadata = useQuery({
-    queryKey: ["admin", "metadata"],
-    queryFn: adminService.getAllMetadata,
-  });
+function StatusBreakdown({ title, counts }: { title: string; counts: Record<string, number> }) {
+  const total = Object.values(counts).reduce((sum, count) => sum + count, 0);
+  return (
+    <section className="student-card analytics-breakdown">
+      <div className="student-card__heading"><h2>{title}</h2><span className="student-count">{total} total</span></div>
+      {total === 0 ? <p className="student-empty">No activity yet.</p> : (
+        <dl>{Object.entries(counts).map(([status, count]) => (
+          <div key={status}>
+            <dt>{status.replaceAll("_", " ").toLowerCase()}</dt><dd>{count}</dd>
+            <div aria-hidden="true" className="analytics-bar"><span style={{ width: (count / total * 100) + "%" }} /></div>
+          </div>
+        ))}</dl>
+      )}
+    </section>
+  );
+}
 
+export function AdminAnalyticsPage() {
+  const overview = useQuery({ queryKey: ["admin", "overview"], queryFn: adminService.getOverview });
   return (
     <>
       <header className="student-page-header">
-        <p className="student-page-header__eyebrow">REPORTING</p>
         <h1>Analytics</h1>
-        <p>Only values returned by the backend are shown; no statistics are inferred from incomplete data.</p>
+        <p>See how many people use SkillMatch and where projects and formation runs stand.</p>
       </header>
-      <section className="student-card">
-        <div className="student-card__heading">
-          <div><p className="student-card__eyebrow">AVAILABLE DATA</p><h2>Application metadata</h2></div>
+      {overview.isPending ? <p role="status" className="student-state">Loading analytics…</p> : overview.isError ? (
+        <div role="alert" className="student-state student-state--error">
+          <p>{getApiErrorMessage(overview.error)}</p>
+          <button className="student-button student-button--secondary" type="button" onClick={() => void overview.refetch()}>Try again</button>
         </div>
-        {metadata.isPending ? (
-          <div aria-live="polite" className="student-state"><LoaderCircle aria-hidden="true" className="spin" size={22} />Loading metadata…</div>
-        ) : metadata.isError ? (
-          <div className="student-state student-state--error" role="alert"><strong>Could not load metadata.</strong><p>{getApiErrorMessage(metadata.error)}</p></div>
-        ) : metadata.data.length ? (
-          <dl className="student-preference-overview">
-            {metadata.data.map((item) => (
-              <div className="student-preference-overview__item" key={item.metaKey}>
-                <strong>{item.metaKey}</strong><p>{item.metaValue}</p>
-              </div>
-            ))}
-          </dl>
-        ) : <p className="student-empty">No metadata entries are available.</p>}
-        <p className="student-note">The backend has no Admin analytics APIs for student counts, department/CGPA distribution, mentor workload, or team statistics.</p>
-      </section>
+      ) : (
+        <div className="student-card-grid student-card-grid--two">
+          <section className="student-card"><h2>Students</h2><p className="student-metric">{overview.data.studentCount}</p></section>
+          <section className="student-card"><h2>Mentors</h2><p className="student-metric">{overview.data.mentorCount}</p></section>
+          <StatusBreakdown title="Projects by status" counts={overview.data.projectsByStatus} />
+          <StatusBreakdown title="Formation runs by status" counts={overview.data.formationJobsByStatus} />
+        </div>
+      )}
+      <Link className="student-text-link analytics-settings" to="/admin/settings">View application metadata in system settings</Link>
     </>
   );
 }

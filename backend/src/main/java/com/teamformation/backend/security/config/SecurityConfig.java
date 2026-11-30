@@ -39,12 +39,22 @@ public class SecurityConfig {
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(authorize -> authorize
+                        .requestMatchers(
+                                "/swagger-ui/**",
+                                "/swagger-ui.html",
+                                "/v3/api-docs/**",
+                                "/v3/api-docs"
+                        ).permitAll()
                         .requestMatchers(HttpMethod.POST,
+                                "/api/v1/auth/social/google/start", "/api/v1/auth/social/github/start",
+                                "/api/v1/auth/social/google/exchange", "/api/v1/auth/social/github/exchange",
+                                "/api/v1/auth/social/finish",
                                 "/api/v1/auth/register",
                                 "/api/v1/auth/login",
                                 "/api/v1/auth/verify-email",
                                 "/api/v1/auth/resend-verification").permitAll()
                         .requestMatchers(HttpMethod.GET,
+                                "/api/skills",
                                 "/api/v1/auth/verify-email",
                                 "/actuator/health").permitAll()
                         .anyRequest().authenticated())

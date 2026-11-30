@@ -4,17 +4,19 @@ import com.teamformation.backend.dto.CreateSkillRequest;
 import com.teamformation.backend.dto.PageResponse;
 import com.teamformation.backend.dto.SkillResponse;
 import com.teamformation.backend.entity.Skill;
-import com.teamformation.backend.entity.User;
 import com.teamformation.backend.entity.enums.UserRole;
 import com.teamformation.backend.exception.BusinessException;
 import com.teamformation.backend.repository.SkillRepository;
 import com.teamformation.backend.security.authentication.CurrentUserService;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
 
 /**
  * Skill catalogue. Names are trimmed and unique ignoring case.
@@ -28,6 +30,13 @@ public class SkillService {
     public SkillService(SkillRepository skillRepository, CurrentUserService currentUserService) {
         this.skillRepository = skillRepository;
         this.currentUserService = currentUserService;
+    }
+
+    @Transactional(readOnly = true)
+    public List<SkillResponse> getAllSkills() {
+        return skillRepository.findAll(Sort.by(Sort.Direction.ASC, "name")).stream()
+                .map(this::toResponse)
+                .toList();
     }
 
     @Transactional(readOnly = true)

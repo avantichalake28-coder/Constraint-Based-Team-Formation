@@ -63,7 +63,7 @@ public class FormationEngine {
             throw new NoValidFormationException(
                     "No complete arrangement satisfies the hard constraints");
         }
-        state.runLocalSearch();
+        if (state.preferredPlacement.isEmpty()) state.runLocalSearch();
         return state.toPlan();
     }
 
@@ -87,6 +87,7 @@ public class FormationEngine {
         private final boolean[][] qualifies;
         private final int[][] suffixQualified;
 
+        private final Map<Long,Integer> preferredPlacement;
         private final int teamCount;
         private final List<List<Long>> teamMembers = new ArrayList<>();
         private final Map<Long, Integer> teamOf = new HashMap<>();
@@ -132,6 +133,8 @@ public class FormationEngine {
             }
             sorted.sort(studentComparator());
             this.orderedStudents = List.copyOf(sorted);
+            this.preferredPlacement = com.teamformation.backend.engine.constraint.TeamSizePlanner.COHORT_VERSION.equals(input.algorithmVersion())
+                    ? PreferenceMatching.assign(input) : Map.of();
             for (int i = 0; i < orderedStudents.size(); i++) {
                 indexByStudentId.put(orderedStudents.get(i).studentId(), i);
             }
@@ -222,7 +225,7 @@ public class FormationEngine {
                 if (teamMembers.get(team).size() >= teamSizes.get(team)) {
                     continue;
                 }
-                if (teamMembers.get(team).isEmpty() && hasEarlierEmptyTeamOfSameSize(team)) {
+                if (preferredPlacement.isEmpty() && teamMembers.get(team).isEmpty() && hasEarlierEmptyTeamOfSameSize(team)) {
                     // Symmetry breaking: empty teams of identical size are
                     // interchangeable; only the canonical first one is explored.
                     continue;
@@ -240,7 +243,8 @@ public class FormationEngine {
             }
 
             choices.sort(Comparator
-                    .comparingInt(TeamChoice::coveredUnmet).reversed()
+                    .comparing((TeamChoice choice) -> !Objects.equals(preferredPlacement.get(student.studentId()),choice.teamIndex()))
+                    .thenComparing(Comparator.comparingInt(TeamChoice::coveredUnmet).reversed())
                     .thenComparing(Comparator.comparingDouble(TeamChoice::incremental).reversed())
                     .thenComparingLong(TeamChoice::teamRank)
                     .thenComparingInt(TeamChoice::teamIndex));
@@ -270,6 +274,7 @@ public class FormationEngine {
         }
 
         private boolean canPlace(int index, FormationStudent student, int team) {
+            if (student.diversityGroup() != null && !diversityStillPossible(index,student,team)) return false;
             Set<Long> forbidden = prohibitedByStudent.getOrDefault(student.studentId(), Set.of());
             for (Long member : teamMembers.get(team)) {
                 if (forbidden.contains(member)) {
@@ -291,6 +296,38 @@ public class FormationEngine {
                 }
             }
             return true;
+        }
+
+        // Each remaining student can fill at most one missing group slot per team.
+        private boolean diversityStillPossible(int index, FormationStudent student, int destination) {
+            Map<String,Integer> remaining = new HashMap<>();
+            for (int i=index+1; i<orderedStudents.size(); i++) {
+                String group = orderedStudents.get(i).diversityGroup();
+                if (!group.isBlank()) remaining.merge(group,1,Integer::sum);
+            }
+            int needed = 0;
+            Map<String,Integer> usable = new HashMap<>();
+            for (int t=0;t<teamCount;t++) {
+                Set<String> groups = new HashSet<>();
+                for (long id : teamMembers.get(t)) groups.add(studentById.get(id).diversityGroup());
+                if (t==destination) groups.add(student.diversityGroup());
+                groups.remove("");
+                int deficit = Math.max(0,2-groups.size());
+                if (deficit==0) continue;
+                int free = teamSizes.get(t)-teamMembers.get(t).size()-(t==destination?1:0);
+                if (free<deficit) return false;
+                needed+=deficit;
+                int possibleGroups=0;
+                for (String group : remaining.keySet()) {
+                    if (groups.contains(group)) continue;
+                    usable.merge(group,1,Integer::sum);
+                    possibleGroups++;
+                }
+                if (possibleGroups<deficit) return false;
+            }
+            int possible=0;
+            for (var entry : usable.entrySet()) possible+=Math.min(entry.getValue(),remaining.get(entry.getKey()));
+            return possible>=needed;
         }
 
         private void place(int index, long studentId, int team) {
@@ -369,7 +406,16 @@ public class FormationEngine {
             }
         }
 
+        private boolean diverseAfterSwap(int team, long removed, long added) {
+            var projected = new ArrayList<>(teamMembers.get(team));
+            projected.remove(Long.valueOf(removed));
+            projected.add(added);
+            return FormationStudent.diverse(projected, studentById);
+        }
+
         private boolean canSwap(long first, int firstTeam, long second, int secondTeam) {
+            if (studentById.get(first).diversityGroup() != null &&
+                    (!diverseAfterSwap(firstTeam,first,second) || !diverseAfterSwap(secondTeam,second,first))) return false;
             Set<Long> firstForbidden = prohibitedByStudent.getOrDefault(first, Set.of());
             for (Long member : teamMembers.get(secondTeam)) {
                 if (member != second && firstForbidden.contains(member)) {

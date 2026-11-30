@@ -19,6 +19,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Field;
+import java.math.BigDecimal;
 import java.time.Instant;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -60,7 +61,14 @@ class EntityMappingTest {
         assertThat(profile.getSrn()).isEqualTo("02FE24BCS052");
         assertThat(profile.getDepartment()).isEqualTo("CSE");
         assertThat(profile.getSemester()).isEqualTo(5);
+        assertThat(profile.getYear()).isEqualTo(3);
         assertThat(profile.getInterests()).contains("Algorithms");
+
+        StudentProfile detailed = new StudentProfile(
+                student, "02FE24BCS053", "ISE", 2, 4, new BigDecimal("8.756"), "Data Science");
+        assertThat(detailed.getYear()).isEqualTo(2);
+        assertThat(detailed.getSemester()).isEqualTo(4);
+        assertThat(detailed.getCgpa()).isEqualByComparingTo("8.76");
     }
 
     @Test

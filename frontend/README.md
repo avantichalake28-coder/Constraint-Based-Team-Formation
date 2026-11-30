@@ -31,11 +31,13 @@ The UI integrates the existing Spring endpoints only:
 | `GET` | `/api/v1/auth/verify-email?token=...` | Email verification |
 | `POST` | `/api/v1/auth/resend-verification` | Resend an email verification link |
 
-Tokens are kept in memory and, when “Remember me” is selected, in tab-scoped
-`sessionStorage` until their backend-provided expiration. Passwords are never
-stored. A protected page
-validates its session with `/api/v1/auth/me`; an expired or invalid token is
-cleared and the student is returned to login. Logout clears the local token.
+Tokens are kept in memory and, when “Remember me” is selected (the default),
+in `localStorage` along with the minimal current-user state until their
+backend-provided expiration. Passwords are never stored. On a full page reload
+the app verifies the remembered token with `/api/v1/auth/me`; protected routes
+show a session-check spinner and never redirect to login before that check
+finishes. An expired or invalid token is cleared and the student is returned to
+login. Logout clears the local token and user state.
 The backend has no refresh-token, server logout, password-reset, Google, or
 GitHub authentication endpoints; those options are not represented as working
 integrations.
@@ -46,7 +48,7 @@ The authenticated workspace uses these existing backend operations:
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| `GET`, `PUT` | `/api/v1/students/me` | Read and update name, department, semester and interests |
+| `GET`, `PUT`, `PATCH` | `/api/student/profile` (alias: `/api/v1/students/me`) | Read and update name, department, year, CGPA and interests |
 | `GET`, `PUT` | `/api/v1/students/me/skills` | Read and replace skills, including proficiency from 1–5 |
 | `GET` | `/api/v1/skills` | Read the shared skill catalogue |
 | `GET` | `/api/v1/projects` | Read projects whose roster includes the current student |
@@ -55,8 +57,10 @@ The authenticated workspace uses these existing backend operations:
 
 Email and SRN are read-only profile identifiers. Skills can be selected only
 from the shared catalogue; mentors/admins manage that catalogue. Interest text
-is stored on the profile. The profile API treats a null semester as “no change,”
-so the UI does not offer a semester-clear operation.
+is stored on the profile. In a profile update, an omitted field keeps its current
+value, while an explicit `null` (or a blank string for a text/numeric field)
+clears an optional field. The form sends year and CGPA explicitly so clearing a
+value is persisted immediately.
 
 ### Backend limitations shown in the UI
 

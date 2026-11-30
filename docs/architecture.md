@@ -9,9 +9,9 @@ Student Team Formation is a Spring Boot 4.1.2 application running on Java 21 wit
 | E1 | Identity, profiles, skills, projects and rosters | `com.teamformation.backend.entity` (persistence only) |
 | E2 | Constraints and feasibility rules | `com.teamformation.backend.engine.constraint` |
 | E3 | Team formation runs and candidate teams | `com.teamformation.backend.engine.formation` |
-| E4 | Validation findings, reports and mentor approval | `com.teamformation.backend.engine.validation` |
+| E4 | Intended validation, approval and finalization workflows; these are not implemented | No workflow package; only the placeholder `com.teamformation.backend.engine.validation` package exists |
 
-Task 2.2b changes persistence and tests only. Task 2.4 adds authentication, authorisation and account administration. Task 2.5 Part A hardens verification mail and startup/health behaviour, and Engine 1 adds student profiles/skills, mentor-owned projects, rosters, ranked preferences and preference locking. Task 2.6 Engine 2 adds versioned project constraints, a pure team-size planner, a read-only feasibility report and the student classmates projection. Constraint scoring, team formation, validation and finalization remain unimplemented.
+Task 2.2b changes persistence and tests only. Task 2.4 adds authentication, authorisation and account administration. Task 2.5 Part A hardens verification mail and startup/health behaviour, and Engine 1 adds student profiles/skills, mentor-owned projects, rosters, ranked preferences and preference locking. Task 2.6 Engine 2 adds versioned project constraints, a pure team-size planner, a read-only feasibility report and the student classmates projection. Engine 3 implements bounded deterministic formation, candidate-team persistence and job lifecycle hardening. Engine 4 validation, mentor approval, finalization and publication workflows are not implemented; the corresponding entities and V6 provenance columns are persistence contracts only.
 
 ## Persistence layout
 
@@ -20,7 +20,9 @@ Task 2.2b changes persistence and tests only. Task 2.4 adds authentication, auth
 * `src/main/resources/db/migration/V3__schema_corrections.sql` contains every Task 2.2b schema correction.
 * `src/main/resources/db/migration/V4__auth_and_formation_job_integrity.sql` contains the Task 2.4 changes: `candidate_teams.formation_job_id` becomes `NOT NULL`, its foreign key moves from `ON DELETE SET NULL` to `ON DELETE CASCADE`, the hash-only `email_verification_tokens` table is added, and `app_metadata.schema_version` is advanced to `4.0.0`.
 * `src/main/resources/db/migration/V5__constraint_version_audit.sql` adds `project_constraint_versions`, a companion audit table for Task 2.6 constraint versions, and advances `app_metadata.schema_version` to `5.0.0`. It only creates a new table and updates that metadata row; no existing domain row is changed or deleted.
-* V1–V4 are immutable. All schema corrections live in later versioned migrations. Task 2.5 and Engine 1 added no migration; Task 2.6 adds only V5.
+* `src/main/resources/db/migration/V6__engine3_hardening.sql` adds project versioning, formation failure and completion metrics, indexes, immutable formation-input snapshot tables, nullable finalized-team provenance links and schema version `6.0.0`. The migration is additive and does not fabricate provenance for historical rows.
+* `src/main/resources/db/migration/V7__student_profile_details.sql` adds nullable `student_profiles.year` (1–4) and `student_profiles.cgpa` (0.00–10.00), backfills the year from the legacy semester value, and advances `app_metadata.schema_version` to `7.0.0`.
+* Applied migrations are immutable. All future schema changes belong in a new versioned migration. Task 2.5 and Engine 1 added no migration; Task 2.6 adds V5; Engine 3 hardening adds V6; student profile details add V7.
 * Hibernate runs with `ddl-auto: validate`; Flyway owns all DDL.
 * MySQL credentials are read from `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` and `DB_PASSWORD`. No credentials are hardcoded in source or test configuration.
 
@@ -58,8 +60,8 @@ The chain is stateless, disables CSRF (no cookie-based sessions are used), keeps
 | `GET /api/v1/auth/me` | Any authenticated user |
 | `GET /api/v1/metadata` | Any authenticated user |
 | `POST /api/v1/admin/mentors` | Authenticated plus `@PreAuthorize("hasRole('ADMIN')")` |
-| `GET /api/v1/students/me`, `/students/me/skills` | `STUDENT` only |
-| `PUT /api/v1/students/me`, `/students/me/skills` | `STUDENT` only |
+| `GET /api/student/profile`, `/api/v1/students/me`, `/students/me/skills` | `STUDENT` only |
+| `PUT/PATCH /api/student/profile`, `PUT /api/v1/students/me`, `/students/me/skills` | `STUDENT` only |
 | `GET /api/v1/skills` | Any authenticated user |
 | `POST /api/v1/skills` | `MENTOR` or `ADMIN` |
 | `POST/PUT /api/v1/projects`, `POST .../publish`, `.../lock-preferences` | Owning `MENTOR` only |
@@ -133,7 +135,7 @@ Feasibility:
 
 ## Engine 3: formation jobs and candidate teams
 
-Engine 3 is a synchronous formation run over the frozen Engine 1/2 inputs. It reuses the existing `projects`, `project_roster`, `teammate_preferences`, `project_constraints`, `project_constraint_versions`, `formation_jobs`, `candidate_teams` and `candidate_team_members` tables; no V6 migration is added.
+Engine 3 runs formation against the frozen Engine 1/2 inputs. It uses the existing project, roster, preference, constraint, job and candidate-team tables; V6 adds the immutable formation-input snapshot tables and reliability metadata used by the hardened lifecycle.
 
 API surface (all endpoints require the owning mentor and return `ApiResponse`):
 
@@ -144,8 +146,8 @@ API surface (all endpoints require the owning mentor and return `ApiResponse`):
 Lifecycle and transactions:
 
 * `FormationService` is the only orchestrator. It does not run inside a controller-level transaction and uses three explicit `TransactionTemplate` phases.
-* **T1** locks the project row, checks ownership, project status, `ProjectService.arePreferencesLocked`, the absence of another `READY`/`RUNNING` job, and the current constraint rows, then loads the eligible roster, skills, preferences, team-size settings and the current constraint version. A failure here writes no job. A success writes a `READY` job with the seed, algorithm version and constraint version.
-* **T2** locks the job row, requires `READY`, records `RUNNING`, re-checks that the current constraint version equals the job's recorded version, executes the pure engine, validates the plan, persists candidate teams and `ALGORITHM` members, flushes, and verifies the persisted shape before marking the job `COMPLETED`.
+* **T1** locks the project row, checks ownership, project status, `ProjectService.arePreferencesLocked`, the absence of another `READY`/`RUNNING` job, and the current constraint rows, then persists an immutable input snapshot with the eligible roster, skills, preferences, team-size settings, current constraint version, seed, algorithm version and integrity hash. A failure here writes no job. A success writes a `READY` job.
+* **T2** locks the job row, requires `READY`, records `RUNNING`, reconstructs inputs from the immutable snapshot, executes the pure engine, validates the plan, persists candidate teams and `ALGORITHM` members, flushes, and verifies the persisted shape before marking the job `COMPLETED` with completion-time metrics.
 * **T3** runs in a new transaction after a T2 failure, locks the job and moves `READY`/`RUNNING` to `FAILED` with a safe reason truncated to 2000 characters. T2 candidate rows are rolled back, so a failed job has no teams or members.
 * Reruns are allowed after a `COMPLETED` job. A `READY` or `RUNNING` job rejects a second run with 409. Engine 3 never changes the project status and never writes `FORMED`.
 
@@ -166,7 +168,7 @@ Pure formation engine:
 
 Frozen-reference limitation:
 
-* A job records the constraint version, seed and algorithm version but not roster, preference, team-size or skill snapshots. Re-running a job uses the inputs as they exist at the new run. Historical results remain readable because candidate teams and members are persisted, but an old job cannot be replayed byte-for-byte if those inputs changed. This is a deliberate V2.9 scope limit; snapshot tables and replay are deferred.
+* V6 stores an immutable input snapshot for each new formation job, and T2 consumes that snapshot. Legacy jobs created before V6 have no snapshot and are not replayed; their persisted results remain readable. A new run always captures a new snapshot of the then-current inputs.
 
 ## Mail and external configuration
 
@@ -199,7 +201,18 @@ Secrets and deployment-specific values are read only from the environment: `DB_*
 * `TestDatabaseCleanerTest` proves the integration cleaner refuses non-Testcontainers URLs, including the real `student_team_formation` database; `TestDatabaseCleaner` requires a `jdbc:mysql://` localhost URL, a non-3306 random port and database name `test`.
 * `StartupConfigurationTest`, `AdminSeedIntegrationTest` and `HealthIntegrationTest` cover fail-fast configuration, first-admin seeding and health with unreachable SMTP.
 * Boot 4's Jackson 3 mapper is configured with `spring.jackson.deserialization.fail-on-unknown-properties: true`, and tests prove that `phone`/`role` fields are rejected and persist nothing.
-* The SQL migration sequence and Hibernate validation are checked by `BackendApplicationTests`; the suite asserts that five migrations (V1–V5) applied successfully. V5 is the only Task 2.6 migration.
+* The SQL migration sequence and Hibernate validation are checked by `BackendApplicationTests`; its migration-count assertion currently names V1–V5, although V6 is present. This mismatch must be reconciled and verified.
+
+## Engine 4 implementation status
+
+The schema contains validation-report and finalized-team entities/repositories,
+and V6 adds nullable provenance links from finalized teams to formation jobs,
+candidate teams and candidate memberships. These provide persistence contracts
+for future Engine 4 work; they do not constitute validation or finalization
+workflows. The inspected source tree has no Engine 4 service/controller, and the
+validation engine package contains only `package-info.java`. Mentor validation,
+approval, manual overrides, publication, and finalized-team API/UI remain
+unimplemented.
 
 ## Configuration notes
 

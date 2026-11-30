@@ -1,0 +1,51 @@
+.mentor-project-picker,
+.mentor-project-detail,
+.mentor-constraints {
+  display: grid;
+  gap: 1.25rem;
+  min-width: 0;
+}
+
+.mentor-project-picker .student-form__grid > *,
+.mentor-project-picker input { min-width: 0; max-width: 100%; }
+
+.mentor-project-picker [aria-pressed="true"] { border-color: var(--student-accent, #8759d8); }
+
+.mentor-disclosure > summary {
+  cursor: pointer;
+  font-weight: 650;
+  padding-block: .4rem;
+}
+
+.mentor-disclosure[open] > summary { margin-bottom: 1rem; }
+
+.mentor-project-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 1rem;
+  margin: 0;
+}
+.mentor-project-facts dt { font-size: .85rem; opacity: .78; }
+.mentor-project-facts dd { margin: .25rem 0 0; font-weight: 600; }
+.mentor-project-detail h2, .mentor-project-detail h3 { margin: 0; }
+.mentor-project-detail > .student-card__heading { margin: 0; }
+.mentor-constraints { gap: .75rem; }
+.mentor-constraints fieldset {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+  border: 0;
+  padding: 0 0 1.25rem;
+  margin: 0;
+}
+.mentor-constraints .workspace-filters, .mentor-constraints p { margin: 0; }
+.mentor-constraints p { font-size: .9rem; }
+.mentor-constraints button { justify-self: start; }
+.mentor-diversity { display: flex; align-items: baseline; gap: .65rem; }
+.mentor-eligibility {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: .5rem;
+}
+.mentor-eligibility label { cursor: pointer; gap: .75rem; }
+.mentor-constraints details button { margin-top: .75rem; }

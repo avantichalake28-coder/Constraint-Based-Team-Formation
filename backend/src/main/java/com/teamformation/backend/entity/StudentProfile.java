@@ -12,11 +12,14 @@ import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.Objects;
 
 /**
- * Student profile details including SRN, department, semester, and interests.
+ * Student profile details including SRN, department, academic year, CGPA,
+ * semester, and interests. The account holder's full name lives on {@link User}.
  * Corresponds to FR-02 and owned by Engine E1.
  */
 @Entity
@@ -42,6 +45,12 @@ public class StudentProfile {
     @Column(name = "semester")
     private Integer semester;
 
+    @Column(name = "year")
+    private Integer year;
+
+    @Column(name = "cgpa", precision = 4, scale = 2)
+    private BigDecimal cgpa;
+
     @Column(name = "interests", length = 1000)
     private String interests;
 
@@ -55,13 +64,36 @@ public class StudentProfile {
     }
 
     public StudentProfile(User user, String srn, String department, Integer semester, String interests) {
+        this(user, srn, department, deriveYearFromSemester(semester), semester, null, interests);
+    }
+
+    public StudentProfile(
+            User user,
+            String srn,
+            String department,
+            Integer year,
+            Integer semester,
+            BigDecimal cgpa,
+            String interests) {
         this.user = user;
         setSrn(srn);
         this.department = department;
+        this.year = year;
         this.semester = semester;
+        setCgpa(cgpa);
         this.interests = interests;
         this.createdAt = Instant.now();
         this.updatedAt = Instant.now();
+    }
+
+    /**
+     * Maps the legacy semester field onto the 1–4 academic-year field.
+     */
+    public static Integer deriveYearFromSemester(Integer semester) {
+        if (semester == null) {
+            return null;
+        }
+        return Math.min(4, Math.max(1, (semester + 1) / 2));
     }
 
     public Long getId() {
@@ -98,6 +130,27 @@ public class StudentProfile {
 
     public void setSemester(Integer semester) {
         this.semester = semester;
+    }
+
+    public Integer getYear() {
+        return year;
+    }
+
+    public void setYear(Integer year) {
+        this.year = year;
+    }
+
+    @Column(length=40)
+    private String gender;
+    public String getGender() { return gender; }
+    public void setGender(String value) { gender = value == null || value.isBlank() ? null : value.strip(); }
+
+    public BigDecimal getCgpa() {
+        return cgpa;
+    }
+
+    public void setCgpa(BigDecimal cgpa) {
+        this.cgpa = (cgpa == null) ? null : cgpa.setScale(2, RoundingMode.HALF_UP);
     }
 
     public String getInterests() {
