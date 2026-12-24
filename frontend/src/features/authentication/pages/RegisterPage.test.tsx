@@ -46,7 +46,8 @@ describe("registration form", () => {
     });
     renderRegister();
 
-    expect(screen.getByText("Use your @kletech.ac.in college email address.")).toBeInTheDocument();
+    expect(screen.queryByText(/Use your @kletech.ac.in/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText("Full Name"), {
       target: { value: "Student Example" },
@@ -63,7 +64,6 @@ describe("registration form", () => {
     fireEvent.change(screen.getByLabelText("Confirm Password"), {
       target: { value: "a-secure-password" },
     });
-    fireEvent.click(screen.getByRole("checkbox", { name: /terms/i }));
     fireEvent.click(screen.getByRole("button", { name: "Sign Up" }));
 
     expect(await screen.findByRole("status")).toHaveTextContent(

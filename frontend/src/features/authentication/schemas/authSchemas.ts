@@ -44,7 +44,6 @@ export const registerSchema = z
       .min(10, "Password must be at least 10 characters.")
       .max(72, "Password must be 72 characters or fewer."),
     confirmPassword: z.string().min(1, "Confirm your password."),
-    agreeToTerms: z.boolean().refine(Boolean, "Please agree to the terms."),
   })
   .refine((values) => values.password === values.confirmPassword, {
     message: "Passwords do not match.",
