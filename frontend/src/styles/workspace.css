@@ -9,8 +9,12 @@
   color: var(--color-ink);
   border-bottom: 1px solid var(--color-field-border);
 }
+.workspace-shell:has(.mentor-project-picker) {
+  --workspace-max-width: none;
+  --workspace-gutter: clamp(16px, 2.5vw, 40px);
+}
 .workspace-masthead, .workspace-nav-wrap, .workspace-content {
-  max-width: 1320px;
+  max-width: var(--workspace-max-width, 1320px);
   width: 100%;
   margin-inline: auto;
   padding-inline: var(--workspace-gutter);
@@ -48,8 +52,7 @@
 .workspace-skip:focus-visible { transform: none; }
 .workspace-page { min-width: 0; overflow-wrap: break-word; }
 .workspace-page > .student-card + .student-card,
-.workspace-page > .student-card-grid + .student-card,
-.workspace-page > .mentor-project-picker + .mentor-project-detail { margin-top: 18px; }
+.workspace-page > .student-card-grid + .student-card { margin-top: 18px; }
 .workspace-page :is(.student-card, .student-field, .student-card-grid > *, input, select, textarea) { min-width: 0; }
 .workspace-page .student-card { box-shadow: 0 5px 20px rgb(35 24 58 / 5%); }
 .workspace-page .student-card__heading { flex-wrap: wrap; row-gap: .75rem; }

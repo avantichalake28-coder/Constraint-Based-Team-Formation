@@ -1,3 +1,69 @@
+.mentor-roster-search {
+  position: relative;
+}
+
+.mentor-roster-search svg {
+  position: absolute;
+  inset-inline-start: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--color-muted);
+  pointer-events: none;
+}
+
+.student-field.mentor-roster-search input {
+  padding-inline-start: 42px;
+}
+
+.mentor-roster {
+  overflow-x: auto;
+  border: 1px solid var(--color-field-border);
+  border-radius: 12px;
+}
+
+.mentor-roster table {
+  width: 100%;
+  min-width: 44rem;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+.mentor-roster :is(th, td) {
+  padding: 14px clamp(14px, 1.5vw, 24px);
+  text-align: start;
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+}
+
+.mentor-roster th {
+  padding-block: 12px;
+  background: var(--color-info-bg);
+  font-size: 0.82rem;
+  font-weight: var(--font-weight-semibold);
+}
+
+.mentor-roster th:first-child { width: 34%; }
+.mentor-roster th:nth-child(2) { width: 22%; }
+.mentor-roster th:last-child { width: 18%; }
+
+.mentor-roster td {
+  border-top: 1px solid var(--color-field-border);
+}
+
+.mentor-roster small {
+  display: block;
+  margin-top: 3px;
+  color: var(--color-muted);
+  font-size: 0.81rem;
+}
+
+.mentor-roster .student-status {
+  display: inline-block;
+  max-width: 100%;
+}
+
 .mentor-project-picker,
 .mentor-project-detail,
 .mentor-constraints {
@@ -6,30 +72,123 @@
   min-width: 0;
 }
 
-.mentor-project-picker .student-form__grid > *,
-.mentor-project-picker input { min-width: 0; max-width: 100%; }
+.mentor-project-header,
+.mentor-project-detail .student-inline-actions,
+.mentor-project-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .75rem;
+}
 
-.mentor-project-picker [aria-pressed="true"] { border-color: var(--student-accent, #8759d8); }
+.mentor-project-header { justify-content: space-between; margin-bottom: 1.5rem; }
+.mentor-project-header .student-page-header { margin: 0; }
+.mentor-project-create { margin-bottom: 1.25rem; }
+.mentor-project-create .student-form__grid > *,
+.mentor-project-create input { min-width: 0; max-width: 100%; }
+.mentor-project-picker { align-items: start; }
+.mentor-project-picker .student-card__heading { align-items: center; }
+.mentor-project-index.student-card { padding: 1rem; }
+.mentor-project-index .student-card__heading { margin: .25rem .25rem 1rem; }
+.mentor-project-list { display: grid; gap: .55rem; max-height: 31rem; overflow-y: auto; }
+
+.mentor-project-choice {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .75rem;
+  padding: .95rem .8rem;
+  border: 1px solid var(--color-field-border);
+  border-radius: .85rem;
+  cursor: pointer;
+  text-align: left;
+  color: var(--color-ink);
+  font-size: .9rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  transition: background .16s, border-color .16s;
+}
+
+.mentor-project-choice:focus-visible { outline-offset: -3px; }
+.mentor-project-choice small { display: block; margin-top: .3rem; text-transform: capitalize; }
+.mentor-project-choice small, .mentor-project-choice > svg { color: var(--color-muted); }
+.mentor-project-choice:hover, .mentor-project-choice[aria-pressed="true"] {
+  background: var(--color-info-bg);
+  border-color: var(--color-brand);
+}
+
+.mentor-project-icon, .mentor-lock-state, .mentor-project-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .45rem;
+  color: var(--color-ink);
+  background: var(--color-info-bg);
+  font-weight: 600;
+}
+.mentor-project-icon { width: 2.25rem; height: 2.25rem; border-radius: .7rem; color: var(--color-brand); }
+.mentor-lock-state { padding: .45rem .7rem; border-radius: 2rem; font-size: .75rem; }
+.mentor-project-detail .student-card__heading h2 { font-weight: 700; }
+.mentor-project-detail > .student-card__heading:first-child h2 { font-size: 1.35rem; }
+.mentor-project-detail .student-button--secondary { min-height: 36px; }
+.mentor-project-detail .student-note { margin: 0; }
+.mentor-project-actions { gap: .25rem; padding: .3rem; border-radius: .85rem; background: var(--color-surface); }
+.mentor-project-actions button {
+  flex: 1 1 auto;
+  min-height: 40px;
+  padding: .45rem .65rem;
+  border-radius: .65rem;
+  font-size: .85rem;
+  background: transparent;
+  cursor: pointer;
+}
+.mentor-project-actions button:hover { background: var(--color-brand-tint); }
+.mentor-project-actions button[aria-pressed="true"],
+.mentor-project-choice[aria-pressed="true"] .mentor-project-icon {
+  background: var(--gradient-primary);
+  box-shadow: var(--shadow-button);
+  color: white;
+}
+
+@media (min-width: 1000px) {
+  .mentor-project-picker:has(.mentor-project-detail) {
+    grid-template-columns: clamp(18rem, 31%, 27rem) minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 999px) {
+  .mentor-project-list { grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); max-height: 13rem; }
+}
+
+@media (max-width: 540px) {
+  .mentor-project-detail.student-card { padding: 14px; }
+  .mentor-project-actions button { flex: 1; flex-direction: column; padding-inline: 0; font-size: .75rem; }
+}
 
 .mentor-disclosure > summary {
   cursor: pointer;
   font-weight: 650;
-  padding-block: .4rem;
+  border: 1px solid var(--color-field-border);
+  background: var(--color-info-bg);
+  border-radius: .75rem;
+  padding: .8rem 1rem;
+  font-size: .9rem;
 }
 
 .mentor-disclosure[open] > summary { margin-bottom: 1rem; }
 
 .mentor-project-facts {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
   gap: 1rem;
   margin: 0;
 }
-.mentor-project-facts dt { font-size: .85rem; opacity: .78; }
-.mentor-project-facts dd { margin: .25rem 0 0; font-weight: 600; }
+.mentor-project-facts dt { font-size: .8rem; color: var(--color-muted); }
+.mentor-project-facts dd { margin: .25rem 0 0; font-weight: 650; text-transform: capitalize; }
 .mentor-project-detail h2, .mentor-project-detail h3 { margin: 0; }
 .mentor-project-detail > .student-card__heading { margin: 0; }
 .mentor-constraints { gap: .75rem; }
+.mentor-constraints :is(h2, h3) { font-weight: 650; font-size: 1.05rem; }
 .mentor-constraints fieldset {
   display: grid;
   gap: 1rem;

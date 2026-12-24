@@ -15,7 +15,6 @@ describe("authentication schemas", () => {
       srn: "02FE24BCS141",
       password: "a-secure-password",
       confirmPassword: "a-secure-password",
-      agreeToTerms: true,
     };
     expect(registerSchema.safeParse(validRegistration).success).toBe(true);
     expect(registerSchema.safeParse({

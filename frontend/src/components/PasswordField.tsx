@@ -1,4 +1,4 @@
-import { Eye, EyeOff, LockKeyhole } from "lucide-react";
+import { Eye, EyeOff } from "lucide-react";
 import { useState } from "react";
 import type { InputHTMLAttributes } from "react";
 import type { UseFormRegisterReturn } from "react-hook-form";
@@ -27,7 +27,6 @@ export function PasswordField({
         {label}
       </label>
       <div className={`input-shell${error ? " input-shell--error" : ""}`}>
-        <LockKeyhole aria-hidden="true" className="input-shell__icon" size={18} />
         <input
           {...registration}
           {...inputProps}
