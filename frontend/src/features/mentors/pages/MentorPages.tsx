@@ -1,6 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowRight,
+  ChevronRight,
+  FolderKanban,
+  LayoutDashboard,
+  LockKeyhole,
+  RefreshCw,
+  SlidersHorizontal,
+  UsersRound,
+  X,
   CircleAlert,
   LoaderCircle,
   Plus,
@@ -278,12 +286,23 @@ export function MentorProjectsPage() {
   });
   const [selectedProjectId, setSelectedProjectId] = useState<number | null>(null);
   const [rosterText, setRosterText] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [view, setView] = useState<"overview" | "rules" | "roster">("overview");
   const [feedback, setFeedback] = useState<Feedback | null>(null);
 
   const selectedProject = useMemo(
     () => projects.data?.content.find((project) => project.id === selectedProjectId) ?? projects.data?.content[0] ?? null,
     [projects.data, selectedProjectId],
   );
+
+  const hasRules = selectedProject && ["DRAFT", "PUBLISHED", "PREFERENCES_LOCKED"].includes(selectedProject.status);
+  const currentView = view === "rules" && !hasRules ? "overview" : view;
+
+  function selectProject(id: number) {
+    setSelectedProjectId(id);
+    setRosterText("");
+    setView("overview");
+  }
 
   const roster = useQuery({
     queryKey: ["mentor", "project-roster", selectedProject?.id],
@@ -306,7 +325,7 @@ export function MentorProjectsPage() {
     mutationFn: mentorService.revisedDraft,
     onSuccess: async project => {
       await queryClient.invalidateQueries({ queryKey: ["mentor"] });
-      setSelectedProjectId(project.id);
+      selectProject(project.id);
       setFeedback({kind: "success", message: "Opened the revision with its roster, rankings and constraints."});
     },
     onError: error => setFeedback({kind: "error", message: getApiErrorMessage(error)}),
@@ -315,7 +334,9 @@ export function MentorProjectsPage() {
     mutationFn: mentorService.createProject,
     onSuccess: async (project) => {
       setFeedback({ kind: "success", message: `Project "${project.title}" created successfully.` });
-      setSelectedProjectId(project.id);
+      selectProject(project.id);
+      setCreating(false);
+      setForm({ ...form, title: "", courseCode: "", problemStatement: "", preferenceDeadline: "" });
       await queryClient.invalidateQueries({ queryKey: ["mentor"] });
     },
     onError: (error) => setFeedback({ kind: "error", message: getApiErrorMessage(error, "Unable to create the project.") }),
@@ -341,8 +362,14 @@ export function MentorProjectsPage() {
 
   const addRoster = useMutation({
     mutationFn: ({ projectId, srns }: { projectId: number; srns: string[] }) => mentorService.addToRoster(projectId, srns),
-    onSuccess: async (_, variables) => {
-      setFeedback({ kind: "success", message: `Roster update submitted for project ${variables.projectId}.` });
+    onSuccess: async ({ added, alreadyOnRoster }, variables) => {
+      const skipped = alreadyOnRoster.length ? ` Already registered: ${alreadyOnRoster.join(", ")}.` : "";
+      setFeedback({
+        kind: added.length ? "success" : "error",
+        message: added.length
+          ? `Added ${added.length} ${added.length === 1 ? "student" : "students"}.${skipped}`
+          : `No students added.${skipped}`,
+      });
       setRosterText("");
       await queryClient.invalidateQueries({ queryKey: ["mentor", "interests", variables.projectId] });
       await queryClient.invalidateQueries({ queryKey: ["mentor", "project-roster", variables.projectId] });
@@ -353,16 +380,23 @@ export function MentorProjectsPage() {
 
   return (
     <>
-      <MentorPageHeader
-        eyebrow="PROJECTS"
-        title="Project monitoring"
-        description="Select a project to manage its roster and check team formation rules."
-      />
+      <div className="mentor-project-header">
+        <MentorPageHeader
+          eyebrow="PROJECTS"
+          title="Project monitoring"
+          description="Manage your projects, team rules and student rosters."
+        />
+        <button className={creating ? "student-button student-button--secondary" : "student-button"}
+          type="button" aria-expanded={creating} onClick={() => setCreating(!creating)}>
+          {creating ? <X size={18} /> : <Plus size={18} />}
+          {creating ? "Close form" : "New project"}
+        </button>
+      </div>
       <FeedbackMessage feedback={feedback} />
 
-      <div className="mentor-project-picker">
-        <details className="student-card mentor-disclosure">
-          <summary>New project</summary>
+      {creating && (
+        <section className="student-card mentor-project-create">
+          <div className="student-card__heading"><h2>New project</h2></div>
           <form className="student-form" onSubmit={submitProject}>
             <div className="student-form__grid">
               <label className="student-field student-field--wide">Title
@@ -389,22 +423,28 @@ export function MentorProjectsPage() {
               Create project
             </button>
           </form>
-        </details>
+        </section>
+      )}
 
-        <section className="student-card">
+      <div className="mentor-project-picker">
+        <section className="student-card mentor-project-index">
           <div className="student-card__heading">
             <h2>Owned projects</h2>
+            {projects.data && <span className="student-status">{projects.data.content.length}</span>}
           </div>
           <PageState loading={projects.isPending} error={projects.isError ? getApiErrorMessage(projects.error) : undefined} onRetry={() => void projects.refetch()}>
             {projects.data?.content.length ? (
-              <div className="student-project-list">
+              <div className="mentor-project-list">
                 {projects.data.content.map((project) => (
-                  <button className="student-project-row student-project-row--button" key={project.id} aria-pressed={project.id === selectedProject?.id} onClick={() => setSelectedProjectId(project.id)} type="button">
-                    <div>
-                      <h3>{project.title}</h3>
-                      <p>{project.courseCode} · {formatStatus(project.status)}</p>
-                    </div>
-                    <span className={`student-status${project.preferencesLocked ? " student-status--locked" : ""}`}>{project.preferencesLocked ? "Locked" : "Open"}</span>
+                  <button className="mentor-project-choice" key={project.id}
+                    aria-pressed={project.id === selectedProject?.id}
+                    onClick={() => { if (project.id !== selectedProject?.id) selectProject(project.id); }} type="button">
+                    <span className="mentor-project-icon"><FolderKanban size={19} /></span>
+                    <span>
+                      <strong>{project.title}</strong>
+                      <small>{project.courseCode} · {formatStatus(project.status)}</small>
+                    </span>
+                    {project.preferencesLocked ? <LockKeyhole aria-label="Locked" size={15} /> : <ChevronRight aria-label="Open" size={16} />}
                   </button>
                 ))}
               </div>
@@ -413,118 +453,141 @@ export function MentorProjectsPage() {
             )}
           </PageState>
         </section>
-      </div>
-
-      {selectedProject && (
-        <section className="student-card mentor-project-detail">
-          <div className="student-card__heading">
-            <div>
-              <p className="student-card__eyebrow">DETAILS</p>
-              <h2>{selectedProject.title}</h2>
-            </div>
-            <div className="student-inline-actions">
-              {["FORMED","APPROVED","COMPLETED"].includes(selectedProject.status) && (
-                <button className="student-button student-button--secondary" disabled={revision.isPending}
-                  onClick={() => revision.mutate(selectedProject.id)} type="button">Open revised project</button>
-              )}
-              {selectedProject.status === "DRAFT" && (
-                <button className="student-button student-button--secondary" disabled={publish.isPending} onClick={() => publish.mutate(selectedProject.id)} type="button">
-                  {publish.isPending ? <LoaderCircle className="spin" size={17} /> : <ShieldCheck size={17} />}
-                  Publish
-                </button>
-              )}
-            </div>
-          </div>
-          <dl className="mentor-project-facts">
-            <div><dt>Course</dt><dd>{selectedProject.courseCode}</dd></div>
-            <div><dt>Team size</dt><dd>{selectedProject.minTeamSize}–{selectedProject.maxTeamSize}</dd></div>
-            <div><dt>Status</dt><dd>{formatStatus(selectedProject.status)}</dd></div>
-            <div><dt>Preference deadline</dt><dd>{selectedProject.preferenceDeadline ? new Date(selectedProject.preferenceDeadline).toLocaleString() : "Not set"}</dd></div>
-          </dl>
-          <p className="student-note">{selectedProject.problemStatement}</p>
-          {["DRAFT","PUBLISHED","PREFERENCES_LOCKED"].includes(selectedProject.status) &&
-            <ConstraintPanel key={selectedProject.id} id={selectedProject.id} roster={roster.data?.content ?? []}
-              locked={selectedProject.preferencesLocked} canLock={selectedProject.status==="PUBLISHED" && !selectedProject.preferencesLocked}/>}
-
-          <div className="student-card__heading">
-            <div>
-              <h2>Constraint check</h2>
-            </div>
-          </div>
-          <PageState loading={feasibility.isPending} error={feasibility.isError ? getApiErrorMessage(feasibility.error) : undefined} onRetry={() => void feasibility.refetch()}>
-            {feasibility.data ? (
+        {selectedProject && (
+          <section className="student-card mentor-project-detail">
+            <div className="student-card__heading">
               <div>
-                <p className="student-card__support">Eligible students: {feasibility.data.eligibleStudents}</p>
-                <p className="student-card__support">Feasibility status: {feasibility.data.status}</p>
-                {feasibility.data.findings.length ? (
-                  <ul className="student-missing-list">
-                    {feasibility.data.findings.map((finding) => (
-                      <li key={`${finding.code}-${finding.message}`}>{finding.message}</li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="student-empty">No feasibility issues reported for this project.</p>
+                <p className="student-card__eyebrow">{selectedProject.courseCode}</p>
+                <h2>{selectedProject.title}</h2>
+              </div>
+              <div className="student-inline-actions">
+                <span className="mentor-lock-state">
+                  {selectedProject.preferencesLocked && <LockKeyhole size={13} />}
+                  Preferences {selectedProject.preferencesLocked ? "locked" : "open"}
+                </span>
+                {["FORMED","APPROVED","COMPLETED"].includes(selectedProject.status) && (
+                  <button className="student-button student-button--secondary" disabled={revision.isPending}
+                    onClick={() => revision.mutate(selectedProject.id)} type="button">Open revised project</button>
+                )}
+                {selectedProject.status === "DRAFT" && (
+                  <button className="student-button student-button--secondary" disabled={publish.isPending} onClick={() => publish.mutate(selectedProject.id)} type="button">
+                    {publish.isPending ? <LoaderCircle className="spin" size={17} /> : <ShieldCheck size={17} />}
+                    Publish
+                  </button>
                 )}
               </div>
-            ) : (
-              <p className="student-empty">Check feasibility to review project readiness.</p>
-            )}
-          </PageState>
-
-          <details className="mentor-disclosure">
-            <summary>Manage roster and interested students</summary>
-            <PageState loading={roster.isPending} error={roster.isError ? getApiErrorMessage(roster.error) : undefined} onRetry={() => void roster.refetch()}>
-              <div className="student-inline-form">
-                <label className="student-field student-field--wide">Add students by SRN
-                  <textarea onChange={(event) => setRosterText(event.target.value)} placeholder="One SRN per line or comma separated" rows={3} value={rosterText} />
-                </label>
-                <button className="student-button student-button--secondary" disabled={addRoster.isPending} onClick={() => {
-                  const srns = rosterText.split(/[\n,]+/).map((value) => value.trim()).filter(Boolean);
-                  if (!srns.length) {
-                    setFeedback({ kind: "error", message: "Enter at least one SRN before adding students." });
-                    return;
-                  }
-                  addRoster.mutate({ projectId: selectedProject.id, srns });
-                }} type="button">
-                  {addRoster.isPending ? <LoaderCircle className="spin" size={17} /> : <Plus size={17} />}
-                  Add roster entries
+            </div>
+            <div className="mentor-project-actions" role="group" aria-label="Project sections">
+              <button type="button" aria-pressed={currentView === "overview"} onClick={() => setView("overview")}>
+                <LayoutDashboard size={16} /> Overview
+              </button>
+              {hasRules && <button type="button" aria-pressed={currentView === "rules"} onClick={() => setView("rules")}>
+                <SlidersHorizontal size={16} /> Team rules
+              </button>}
+              <button type="button" aria-pressed={currentView === "roster"} onClick={() => setView("roster")}>
+                <UsersRound size={16} /> Roster {roster.data && `(${roster.data.content.length})`}
+              </button>
+            </div>
+            {currentView === "overview" && <>
+              <dl className="mentor-project-facts">
+                <div><dt>Eligible students</dt><dd>{feasibility.data?.eligibleStudents ?? "—"}</dd></div>
+                <div><dt>Team size</dt><dd>{selectedProject.minTeamSize}–{selectedProject.maxTeamSize}</dd></div>
+                <div><dt>Status</dt><dd>{formatStatus(selectedProject.status)}</dd></div>
+                <div>
+                  <dt>Preference deadline</dt>
+                  <dd>{selectedProject.preferenceDeadline ? (
+                    <time dateTime={selectedProject.preferenceDeadline}>
+                      {new Date(selectedProject.preferenceDeadline).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
+                    </time>
+                  ) : "Not set"}</dd>
+                </div>
+              </dl>
+              <p className="student-note">{selectedProject.problemStatement}</p>
+              <div className="student-card__heading">
+                <h2>Constraint check</h2>
+                <button type="button" className="student-button student-button--secondary"
+                  disabled={feasibility.isFetching} onClick={() => void feasibility.refetch()}>
+                  <RefreshCw className={feasibility.isFetching ? "spin" : ""} size={15} /> Recheck
                 </button>
               </div>
-              {interests.error && <p role="alert">Couldn’t load interested students. {getApiErrorMessage(interests.error)}</p>}
-              {!!interests.data?.length && <section><h3>Interested students</h3>
-                {interests.data.map(person => <div className="student-project-row" key={person.id}>
-                  <span>{person.name} · {person.srn ?? "SRN pending"}</span>
-                  <button type="button" className="student-button student-button--secondary"
-                    disabled={addRoster.isPending || selectedProject.preferencesLocked || !person.srn}
-                    onClick={() => person.srn && addRoster.mutate({projectId: selectedProject.id, srns:[person.srn]})}>
-                    Add to roster</button>
-                </div>)}</section>}
-              {roster.data?.content.length ? (
-                <div className="student-project-list">
-                  {roster.data.content.map((entry) => (
-                    <div className="student-project-row" key={entry.studentId}>
-                      <div>
-                        <h3>{entry.name}</h3>
-                        <p>{entry.srn} · {entry.email}</p>
-                      </div>
-                      <div className="student-inline-actions">
-                        <span className="student-status">{entry.eligibilityStatus}</span>
-                        <button aria-label={`Remove ${entry.name}`} className="student-icon-button student-icon-button--danger" onClick={() => mentorService.removeFromRoster(selectedProject.id, entry.studentId).then(() => queryClient.invalidateQueries({ queryKey: ["mentor"] })).catch((error) => setFeedback({ kind: "error", message: getApiErrorMessage(error, "Unable to remove the student from the roster.") }))} type="button">
-                          <Trash2 size={15} />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
+              <PageState loading={feasibility.isPending} error={feasibility.isError ? getApiErrorMessage(feasibility.error) : undefined} onRetry={() => void feasibility.refetch()}>
+                {feasibility.data ? (
+                  <div>
+                    <p className="student-card__support">Feasibility status: {feasibility.data.status}</p>
+                    {feasibility.data.findings.length ? (
+                      <ul className="student-missing-list">
+                        {feasibility.data.findings.map((finding) => (
+                          <li key={`${finding.code}-${finding.message}`}>{finding.message}</li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="student-empty">No feasibility issues reported for this project.</p>
+                    )}
+                  </div>
+                ) : (
+                  <p className="student-empty">Check feasibility to review project readiness.</p>
+                )}
+              </PageState>
+
+            </>}
+            {hasRules && <div hidden={currentView !== "rules"}>
+              <ConstraintPanel key={selectedProject.id} id={selectedProject.id} roster={roster.data?.content ?? []}
+                locked={selectedProject.preferencesLocked} canLock={selectedProject.status==="PUBLISHED" && !selectedProject.preferencesLocked}/>
+            </div>}
+            {currentView === "roster" && <div>
+              <div className="student-card__heading"><h2>Manage roster and interested students</h2></div>
+              <PageState loading={roster.isPending} error={roster.isError ? getApiErrorMessage(roster.error) : undefined} onRetry={() => void roster.refetch()}>
+                <div className="student-inline-form">
+                  <label className="student-field student-field--wide">Add students by SRN
+                    <textarea onChange={(event) => setRosterText(event.target.value)} placeholder="One SRN per line or comma separated" rows={3} value={rosterText} />
+                  </label>
+                  <button className="student-button student-button--secondary" disabled={addRoster.isPending} onClick={() => {
+                    const srns = rosterText.split(/[\n,]+/).map((value) => value.trim()).filter(Boolean);
+                    if (!srns.length) {
+                      setFeedback({ kind: "error", message: "Enter at least one SRN before adding students." });
+                      return;
+                    }
+                    addRoster.mutate({ projectId: selectedProject.id, srns });
+                  }} type="button">
+                    {addRoster.isPending ? <LoaderCircle className="spin" size={17} /> : <Plus size={17} />}
+                    Add roster entries
+                  </button>
                 </div>
-              ) : (
-                <p className="student-empty">No students have been added to this project roster yet.</p>
-              )}
-            </PageState>
+                {interests.error && <p role="alert">Couldn’t load interested students. {getApiErrorMessage(interests.error)}</p>}
+                {!!interests.data?.length && <section><h3>Interested students</h3>
+                  {interests.data.map(person => <div className="student-project-row" key={person.id}>
+                    <span>{person.name} · {person.srn ?? "SRN pending"}</span>
+                    <button type="button" className="student-button student-button--secondary"
+                      disabled={addRoster.isPending || selectedProject.preferencesLocked || !person.srn}
+                      onClick={() => person.srn && addRoster.mutate({projectId: selectedProject.id, srns:[person.srn]})}>
+                      Add to roster</button>
+                  </div>)}</section>}
+                {roster.data?.content.length ? (
+                  <div className="student-project-list">
+                    {roster.data.content.map((entry) => (
+                      <div className="student-project-row" key={entry.studentId}>
+                        <div>
+                          <h3>{entry.name}</h3>
+                          <p>{entry.srn} · {entry.email}</p>
+                        </div>
+                        <div className="student-inline-actions">
+                          <span className="student-status">{entry.eligibilityStatus}</span>
+                          <button aria-label={`Remove ${entry.name}`} className="student-icon-button student-icon-button--danger" onClick={() => mentorService.removeFromRoster(selectedProject.id, entry.studentId).then(() => queryClient.invalidateQueries({ queryKey: ["mentor"] })).catch((error) => setFeedback({ kind: "error", message: getApiErrorMessage(error, "Unable to remove the student from the roster.") }))} type="button">
+                            <Trash2 size={15} />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="student-empty">No students have been added to this project roster yet.</p>
+                )}
+              </PageState>
 
-          </details>
-
-        </section>
-      )}
+            </div>}
+          </section>
+        )}
+      </div>
     </>
   );
 }
@@ -569,8 +632,9 @@ export function MentorStudentsPage() {
         </div>
         <PageState loading={projects.isPending || studentRows.isPending} error={projects.isError ? getApiErrorMessage(projects.error) : studentRows.isError ? getApiErrorMessage(studentRows.error) : undefined} onRetry={() => { void projects.refetch(); void studentRows.refetch(); }}>
           <div className="student-inline-form">
-            <label className="student-field student-field--wide">
-              <Search size={16} />
+            <label className="student-field student-field--wide mentor-roster-search">
+              <span className="sr-only">Search roster</span>
+              <Search aria-hidden="true" size={16} />
               <input onChange={(event) => setSearch(event.target.value)} placeholder="Search by name, SRN, email or project" value={search} />
             </label>
           </div>
@@ -578,8 +642,8 @@ export function MentorStudentsPage() {
           {filteredStudents.length === 0 ? (
             <p className="student-empty">No rostered students match this search yet.</p>
           ) : (
-            <div className="student-table-wrap">
-              <table className="student-table">
+            <div className="mentor-roster">
+              <table aria-label="Assigned students">
                 <thead>
                   <tr>
                     <th>Student</th>
@@ -592,10 +656,8 @@ export function MentorStudentsPage() {
                   {filteredStudents.map((student) => (
                     <tr key={`${student.projectTitle}-${student.studentId}`}>
                       <td>
-                        <div>
-                          <strong>{student.name}</strong>
-                          <small>{student.email}</small>
-                        </div>
+                        <strong>{student.name}</strong>
+                        <small>{student.email}</small>
                       </td>
                       <td>{student.srn}</td>
                       <td>{student.projectTitle}</td>

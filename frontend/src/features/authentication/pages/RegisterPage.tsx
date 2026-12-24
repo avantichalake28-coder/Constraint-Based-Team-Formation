@@ -1,9 +1,8 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ArrowRight, LoaderCircle, UserRound } from "lucide-react";
+import { ArrowRight, LoaderCircle } from "lucide-react";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { Link } from "react-router-dom";
-import { allowedEmailDomain } from "../../../config/emailDomain";
 import { EmailField } from "../../../components/EmailField";
 import { Notification } from "../../../components/Notification";
 import { PasswordField } from "../../../components/PasswordField";
@@ -27,7 +26,6 @@ export function RegisterPage() {
       srn: "",
       password: "",
       confirmPassword: "",
-      agreeToTerms: false,
     },
   });
 
@@ -64,7 +62,6 @@ export function RegisterPage() {
           <div className="form-field">
             <label className="sr-only" htmlFor="fullName">Full Name</label>
             <div className={`input-shell${errors.fullName ? " input-shell--error" : ""}`}>
-              <UserRound aria-hidden="true" className="input-shell__icon" size={18} />
               <input
                 {...register("fullName")}
                 aria-describedby={errors.fullName ? "fullName-error" : undefined}
@@ -80,7 +77,6 @@ export function RegisterPage() {
 
           <EmailField
             error={errors.email?.message}
-            hint={`Use your @${allowedEmailDomain} college email address.`}
             label="Email address"
             name="email"
             registration={register("email")}
@@ -89,7 +85,6 @@ export function RegisterPage() {
           <div className="form-field">
             <label className="sr-only" htmlFor="srn">Student registration number</label>
             <div className={`input-shell${errors.srn ? " input-shell--error" : ""}`}>
-              <UserRound aria-hidden="true" className="input-shell__icon" size={18} />
               <input
                 {...register("srn")}
                 aria-describedby={errors.srn ? "srn-error" : undefined}
@@ -116,21 +111,6 @@ export function RegisterPage() {
             registration={register("confirmPassword")}
           />
         </div>
-
-        <label className="terms-option">
-          <input
-            {...register("agreeToTerms")}
-            aria-describedby={errors.agreeToTerms ? "terms-error" : undefined}
-            aria-invalid={Boolean(errors.agreeToTerms)}
-            type="checkbox"
-          />
-          <span>I agree to the <strong>Terms &amp; Conditions</strong></span>
-        </label>
-        {errors.agreeToTerms && (
-          <p className="field-error field-error--terms" id="terms-error">
-            {errors.agreeToTerms.message}
-          </p>
-        )}
 
         <button className="primary-button" disabled={isSubmitting} type="submit">
           {isSubmitting ? (
